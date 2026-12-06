@@ -14,6 +14,17 @@ reverse on a branch, for example with `git revert --no-commit <hash>`), merge th
 the transition again afterwards. The steps below describe the procedure with the transition restored. The reasons are in the plan, phase 6
 ([`docs/plans/2026-11-20-lodestar-infra-plan.md`](../plans/2026-11-20-lodestar-infra-plan.md)).
 
+The repositories now live in the organization `lodestar-platform`:
+
+| Repository | Visibility | Note |
+| --- | --- | --- |
+| `pipelines` | public | |
+| `deploy` | private | |
+| `infra` | public | moved and renamed from its old name |
+| `fullstack_template` | public | a template repository; its release App moved with it |
+| `.github` | public | the organization's profile and defaults |
+| `lodestar-platform.github.io` | public | the organization's site |
+
 Conventions, as in [ci-applies.md](ci-applies.md): 🔍 read-only, ✏️ changes something, every block is followed by an
 `Expect` line, and commands are written for zsh (braced variables, `printf`, no comments in blocks). Run them from this
 repository's root, in the terminal that loads `~/gke-setup.env` (`LODESTAR_REPO`). `gh` must not see the template's
