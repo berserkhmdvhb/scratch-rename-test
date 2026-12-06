@@ -353,7 +353,7 @@ run_block() { step "$1" "$2" | awk '/^        run: \|$/ {on=1; next} on' | sed '
 @test "apply.yml: a bootstrap-only merge plans no env root, and its reminder is commented by a job without cloud credentials" {
   for r in apps prod; do
     l="$(grep 'scripts/ci-changed.sh' <<<"$(job "$A" "plan-${r}")")"
-    grep -qF "| { grep -v '^bootstrap/' || true; } | scripts/ci-changed.sh ${r}" <<<"$l"
+    grep -qF "| { grep -vE '^(bootstrap|github|modules/github-repository)/' || true; } | scripts/ci-changed.sh ${r}" <<<"$l"
     pipe="${l#*HEAD | }"
     out="$BATS_TEST_TMPDIR/o"
     : > "$out"; (cd "$ROOT" && printf '%s\n' bootstrap/prod/main.tf bootstrap/main.tf | GITHUB_OUTPUT="$out" GITHUB_EVENT_NAME=push bash -o pipefail -c "$pipe")
@@ -551,5 +551,128 @@ STUB
 @test "issue lookups filter by the bot's login: gh's --author takes github-actions[bot], app/github-actions matches nothing" {
   run grep -rn -- '--author app/' "$ROOT/.github/workflows"
   [ "$status" -eq 1 ]
-  [ "$(grep -rhoF -- "--author 'github-actions[bot]'" "$ROOT/.github/workflows" | wc -l)" -eq 4 ]
+  [ "$(grep -rhoF -- "--author 'github-actions[bot]'" "$ROOT/.github/workflows" | wc -l)" -eq 5 ]
+}
+
+# --- the github root: a read-only App, masks before use, never applied in CI ---
+
+@test "the github jobs exist" {
+  grep -q 'name: Plan github' <<<"$(job plan.yml plan-github)"
+  grep -q 'name: Drift github' <<<"$(job drift.yml drift-github)"
+  grep -q 'CI_PLAN_DIR: github' <<<"$(job plan.yml plan-github)"
+  grep -q 'CI_PLAN_DIR: github' <<<"$(job drift.yml drift-github)"
+  grep -q 'ci-changed.sh github' <<<"$(job plan.yml plan-github)"
+}
+
+@test "the github jobs get the App credentials from Secret Manager, not from secrets" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    grep -q 'gcloud secrets versions access latest --secret=lodestar-github-app-id' <<<"$b"
+    grep -q 'gcloud secrets versions access latest --secret=lodestar-github-key' <<<"$b"
+    run ! grep -E '(^|[^-])secrets\.' <<<"$(grep -vE '(^|[^-])secrets\.(GCP_CI_WIF_PROVIDER|GCP_CI_SA|TF_PROJECT_ID|TF_STATE_BUCKET|TF_STATE_KMS_KEY_ID) }}' <<<"$b")"
+    run ! grep -E 'vars\.' <<<"$b"
+    grep -qE 'actions/create-github-app-token@[0-9a-f]{40} ' <<<"$b"
+    grep -q 'workload_identity_provider: ${{ secrets.GCP_CI_WIF_PROVIDER }}' <<<"$b"
+    run ! grep -q 'TF_PROD' <<<"$b"
+  done
+}
+
+@test "the github jobs mask before the first gh, tofu or token use" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    # the App credentials are masked before the token is minted
+    [ "$(grep -n 'add-mask::${app_id}' <<<"$b" | head -1 | cut -d: -f1)" -lt "$(grep -n 'create-github-app-token@' <<<"$b" | head -1 | cut -d: -f1)" ]
+    # the key is masked line by line, before it is exported
+    [ "$(grep -n 'add-mask::${line}' <<<"$b" | head -1 | cut -d: -f1)" -lt "$(grep -n 'private-key<<' <<<"$b" | head -1 | cut -d: -f1)" ]
+    # the inputs step precedes the import generation, the plan and the check
+    i="$(grep -n 'scripts/ci-github-inputs.sh' <<<"$b" | head -1 | cut -d: -f1)"
+    for later in 'scripts/github-import-ids.sh' 'scripts/ci-plan.sh' 'scripts/github-settings-check.sh'; do
+      [ "$i" -lt "$(grep -n "$later" <<<"$b" | head -1 | cut -d: -f1)" ]
+    done
+  done
+}
+
+@test "ci-github-inputs.sh masks each value before it is exported or printed" {
+  s="$ROOT/scripts/ci-github-inputs.sh"
+  # each gh api call is followed by its mask before the next call; exports come last
+  [ "$(grep -n 'add-mask' "$s" | head -1 | cut -d: -f1)" -lt "$(grep -n 'GITHUB_ENV"' "$s" | tail -1 | cut -d: -f1)" ]
+  [ "$(grep -n 'echo "::add-mask::${owner_id}"' "$s" | cut -d: -f1)" -lt "$(grep -n 'RELEASE_APP_ID' "$s" | cut -d: -f1)" ]
+  [ "$(grep -n 'echo "::add-mask::${release_app_id}"' "$s" | cut -d: -f1)" -lt "$(grep -n 'TF_VAR_owner_user_id=' "$s" | cut -d: -f1)" ]
+  # no TF_VAR value is echoed anywhere but into $GITHUB_ENV
+  [ "$(grep -c 'TF_VAR_' "$s")" -ge 2 ]
+  run ! grep -E 'echo[^>]*TF_VAR_' <<<"$(grep -v '^ *echo "TF_VAR_[a-z_]*=${[a-z_]*}"$' "$s")"
+}
+
+@test "no github job echoes a TF_VAR value, and the App key file never leaves RUNNER_TEMP" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    run ! grep -E 'echo[^|]*\$\{?TF_VAR_' <<<"$b"
+    run ! grep -E 'echo[^|]*TF_VAR_[a-z_]+=\$' <<<"$b"
+    run ! grep -E 'cat[^|]*github-app\.pem *($|[^>])' <<<"$(grep -v '^ *cat "\${key}"$' <<<"$b")"
+    grep -q 'rm -f "${RUNNER_TEMP}/github-app.pem"' <<<"$b"
+    run ! grep -E 'GITHUB_ENV|GH_APP' <<<"$b"
+  done
+}
+
+@test "a settings-check FAIL fails the drift job but not the pull request plan" {
+  grep -q 'exit "${code}"' <<<"$(job drift.yml drift-github)"
+  run ! grep -q 'exit "${code}"' <<<"$(job plan.yml plan-github | sed -n '/Check the settings/,/Remove the summary/p')"
+  grep -q 'exit "${code}"' <<<"$(job plan.yml plan-github | sed -n '/Policy checks/,/Check the settings/p')"
+}
+
+@test "apply.yml never plans or applies github/" {
+  f="$ROOT/.github/workflows/apply.yml"
+  run ! grep -E 'CI_PLAN_DIR: *github|ci-changed\.sh github|plan-github|apply-github|infra-apply-github' "$f"
+  [ "$(grep -c "grep -vE '^(bootstrap|github|modules/github-repository)/'" "$f")" -eq 2 ]
+  grep -q 'github changed: apply by hand' "$f"
+}
+
+@test "the github root is applied only by hand" {
+  run ! grep -rE 'tofu[^|]* apply' "$ROOT/.github/workflows/plan.yml" "$ROOT/.github/workflows/drift.yml"
+}
+
+@test "the github App token step lists no permission-* input, and the App secrets never touch GITHUB_ENV" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    run ! grep -E 'permission-' <<<"$(grep -v '^ *#' <<<"$b")"
+    grep -q "the token takes the App's own permissions" <<<"$b"
+    run ! grep -E 'GITHUB_ENV.*(GH_APP|app_id|key)|echo "(GH_APP|app-id=|private-key)[^"]*"[^>]*>> *"?\$\{?GITHUB_ENV' <<<"$b"
+    grep -q 'steps.app-secrets.outputs.private-key' <<<"$b"
+    grep -q 'steps.app-secrets.outputs.app-id' <<<"$b"
+  done
+}
+
+@test "only the github Plan step gets GITHUB_TOKEN, from the App token" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    step="$(awk '/^      - name: /{on=0} /^      - name: Plan \(summary only\)/{on=1} on' <<<"$b")"
+    grep -q 'CI_PLAN_DIR: github' <<<"$step"
+    grep -q 'scripts/ci-plan.sh' <<<"$step"
+    grep -qx '          GITHUB_TOKEN: ${{ steps.app.outputs.token }}' <<<"$step"
+    [ "$(grep -c 'GITHUB_TOKEN:' <<<"$b")" -eq 1 ]
+  done
+}
+
+@test "the github jobs check that the state exists, read-only, before reading the App secrets" {
+  prefix="$(sed -n '/variable "state_prefix"/,/^}/p' "$ROOT/github/variables.tf" | sed -n 's/.*default *= *"\(.*\)".*/\1/p')"
+  [ -n "$prefix" ]
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    [ "$(grep -n 'name: Check that the github state exists' <<<"$b" | cut -d: -f1)" -lt "$(grep -n 'name: Read the App credentials' <<<"$b" | cut -d: -f1)" ]
+    step="$(sed -n '/Check that the github state exists/,/Read the App credentials/p' <<<"$b")"
+    grep -qF "gcloud storage ls \"gs://\${TF_STATE_BUCKET}/${prefix}/default.tfstate\"" <<<"$step"
+    run ! grep -E 'storage (cp|rm|mv)|gsutil|buckets' <<<"$step"
+    grep -q 'Run make github-init once, locally' <<<"$step"
+    grep -q 'exit 1' <<<"$step"
+  done
+}
+
+@test "the github state check tells a missing state apart from a failed check" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    step="$(job "${spec%%:*}" "${spec##*:}" | sed -n '/Check that the github state exists/,/Read the App credentials/p')"
+    grep -qF '*"matched no objects"*' <<<"$step"
+    grep -q 'Run make github-init once, locally' <<<"$step"
+    grep -q 'Could not check the github state (the CI identity needs read access to the state bucket): ' <<<"$step"
+    grep -q 'head -n 1' <<<"$step"
+  done
 }

@@ -1,4 +1,4 @@
-# Quality gates. Nothing here applies anything: init is always -backend=false, tests use mocks.
+# Quality gates. Nothing here applies anything except the owner-only github-apply: init is always -backend=false, tests use mocks.
 # Tools live in ./.tools (make tools); every tool home stays under ./.tools.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -8,12 +8,12 @@ export TFLINT_PLUGIN_DIR := $(CURDIR)/.tools/tflint-plugins
 export TF_PLUGIN_CACHE_DIR := $(CURDIR)/.tools/tf-plugin-cache
 export PRE_COMMIT_HOME := $(CURDIR)/.tools/pre-commit
 
-# OpenTofu roots: every directory holding *.tf under bootstrap/, modules/ and envs/.
-ROOTS := $(sort $(patsubst %/,%,$(dir $(shell find bootstrap modules envs -name '*.tf' -not -path '*/.terraform/*' 2>/dev/null))))
-TF_DIRS := $(wildcard bootstrap modules envs)
+# OpenTofu roots: every directory holding *.tf under bootstrap/, modules/, envs/ and github/.
+ROOTS := $(sort $(patsubst %/,%,$(dir $(shell find bootstrap modules envs github -name '*.tf' -not -path '*/.terraform/*' 2>/dev/null))))
+TF_DIRS := $(wildcard bootstrap modules envs github)
 NO_ROOTS = echo "no OpenTofu roots yet"
 
-.PHONY: help tools tools-dry-run fmt validate tflint checkov lint test shellcheck secrets actions check
+.PHONY: help tools tools-dry-run fmt validate tflint checkov lint test shellcheck secrets actions github-init github-apply check
 
 help:
 	@printf 'Available Makefile commands:\n'
@@ -30,6 +30,8 @@ help:
 	  shellcheck "shellcheck over scripts/*.sh" \
 	  secrets "gitleaks over the git history" \
 	  actions "actionlint and zizmor (offline) over .github/" \
+	  github-init "Owner only, once: create the github/ root's empty encrypted state (tofu init)" \
+	  github-apply "Owner only: guarded local apply of github/ (needs GITHUB_TOKEN)" \
 	  check "Run all the gates: fmt, validate, lint, test, shellcheck, secrets, actions"
 
 tools:
@@ -95,5 +97,11 @@ secrets:
 actions:
 	@actionlint
 	@zizmor --offline --no-progress .github
+
+github-init:
+	@tofu -chdir=github init -input=false
+
+github-apply:
+	@scripts/github-apply.sh
 
 check: fmt validate lint test shellcheck secrets actions

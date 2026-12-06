@@ -9,6 +9,9 @@
 # Stdout (the public log) gets the hit count only.
 # Guards:
 #   destroy              any delete, including the delete half of a replace;
+#   github-destroy      any delete (a replace included) of a github_repository, github_repository_ruleset or
+#                        github_repository_environment, github_actions_repository_permissions or github_repository_pages (a delete unpublishes the site); it replaces the destroy hit for those types and only
+#                        ALLOW_GITHUB_DESTROY allows it (ALLOW_DESTROY does not);
 #   deletion-protection  deletion_protection going from true to false or to unknown;
 #   privileged-iam       an IAM member, binding or policy (any scope) created, changed or deleted with a role in
 #                        scripts/ci-privileged-roles.txt; a project-level roles/secretmanager.secretAccessor grant
@@ -31,7 +34,7 @@
 # Only addresses, actions and role names from the list are written, never an attribute value; every line goes
 # through redact() (scripts/lib-redact.sh). If the JSON can't be read, a fixed message is printed and it exits 1.
 # Env: CI_MASK_JSON (mask_json in scripts/lib-redact.sh: its leaves are masked in this step and redacted from every
-# line), ALLOW_DESTROY (destroy, deletion-protection), ALLOW_PRIVILEGED_IAM, ALLOW_IDENTITY_CHANGE: true|false.
+# line), ALLOW_DESTROY (destroy, deletion-protection), ALLOW_GITHUB_DESTROY, ALLOW_PRIVILEGED_IAM, ALLOW_IDENTITY_CHANGE: true|false.
 # Exits 3 when a hit isn't allowed, 0 otherwise. Each allow_* set to true is printed in the summary.
 set -Eeuo pipefail
 
@@ -42,7 +45,7 @@ here="$(dirname "${BASH_SOURCE[0]}")"
 . "$here/lib-redact.sh"
 mask_json
 
-for v in ALLOW_DESTROY ALLOW_PRIVILEGED_IAM ALLOW_IDENTITY_CHANGE; do
+for v in ALLOW_DESTROY ALLOW_GITHUB_DESTROY ALLOW_PRIVILEGED_IAM ALLOW_IDENTITY_CHANGE; do
   case "${!v:-false}" in true | false) ;; *) echo "::error::${v} must be true or false"; exit 1 ;; esac
 done
 
@@ -65,6 +68,8 @@ hits="$(jq -sr --rawfile roles "$here/ci-privileged-roles.txt" "$SAFE_ADDR_JQ"'
       "google_iam_folders_policy_binding", "google_iam_organizations_policy_binding"
     ] as $types
   | ["google_iam_workload_identity_pool", "google_iam_workload_identity_pool_provider"] as $idtypes
+  | ["github_repository", "github_repository_ruleset", "github_repository_environment",
+      "github_actions_repository_permissions", "github_repository_pages"] as $ghtypes
   | (.resource_changes // [])[]
   | select(.change.actions | . != ["no-op"] and . != ["read"])
   | .address as $addr | .type as $t | (.change.actions | join(", ")) as $a
@@ -73,7 +78,7 @@ hits="$(jq -sr --rawfile roles "$here/ci-privileged-roles.txt" "$SAFE_ADDR_JQ"'
   | def pdata: .policy_data | if type == "string" then (fromjson? // "bad") else null end;
     ($b | pdata) as $pb | ($f | pdata) as $pf
   | [
-      (if (.change.actions | index("delete")) then ["destroy"] else empty end),
+      (if (.change.actions | index("delete")) then [if ($ghtypes | index($t)) then "github-destroy" else "destroy" end] else empty end),
       (if $b.deletion_protection == true and ($f.deletion_protection == false or $u.deletion_protection == true) then ["deletion-protection"] else empty end),
       ((.module_address // "" | strip) as $ma | ($addr | strip) as $sa
         | if any($wif[]; . as $w | $ma == $w or ($ma | startswith($w + ".")) or ($sa | startswith($w + "."))) or ($idtypes | index($t)) then ["identity"] else empty end),
@@ -98,6 +103,7 @@ hits="$(jq -sr --rawfile roles "$here/ci-privileged-roles.txt" "$SAFE_ADDR_JQ"'
 block=0
 while IFS=$'\t' read -r guard _; do
   case "$guard" in
+    github-destroy) allow="${ALLOW_GITHUB_DESTROY:-false}" ;;
     destroy | deletion-protection) allow="${ALLOW_DESTROY:-false}" ;;
     privileged-iam) allow="${ALLOW_PRIVILEGED_IAM:-false}" ;;
     identity) allow="${ALLOW_IDENTITY_CHANGE:-false}" ;;
@@ -107,7 +113,7 @@ while IFS=$'\t' read -r guard _; do
 done <<<"$hits"
 
 {
-  for v in ALLOW_DESTROY ALLOW_PRIVILEGED_IAM ALLOW_IDENTITY_CHANGE; do
+  for v in ALLOW_DESTROY ALLOW_GITHUB_DESTROY ALLOW_PRIVILEGED_IAM ALLOW_IDENTITY_CHANGE; do
     if [[ "${!v:-false}" == true ]]; then echo "- \`${v,,}\` used"; fi
   done
   if [[ -n "$hits" ]]; then printf '%s\n' '```text'; cut -f2- <<<"$hits"; printf '%s\n' '```'; fi

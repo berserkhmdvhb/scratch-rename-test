@@ -11,6 +11,8 @@ name: Apply
 # APPLY_ENABLED (a repository variable): unset or any other value, only the `disabled` notice job runs; `plan`, the
 # plan jobs plan and summarise only (no upload, no apply job); `true`, the full flow. A dispatch with mode=plan
 # plans only. The allow_* inputs exist only on a dispatch; a merge always runs with them false.
+# github/** is applied by hand, locally by the owner: CI never plans or applies it here (plan.yml plans it, drift.yml
+# checks it), and a merge touching it gets the notice "github changed: apply by hand".
 # bootstrap/** is applied by hand: its paths never plan an env root here; a merge touching it, or a module the
 # bootstrap roots call (gcp-ci-applier, gcp-ci-planner, gcp-state-backend, gcp-gke-connect-role), gets a notice and a
 # PR comment (bootstrap-reminder, comment-bootstrap). A merge whose plan hits a policy guard gets a PR comment with
@@ -38,6 +40,7 @@ on:
       - "envs/apps/**"
       - "envs/prod/**"
       - "bootstrap/**"
+      - "github/**"
       - "modules/**"
       - "scripts/ci-*.sh"
       - "scripts/lib-redact.sh"
@@ -103,6 +106,10 @@ jobs:
             echo "::notice::bootstrap changed: apply by hand (docs/operations/ci-applies.md)"
             echo "bootstrap changed: apply by hand (docs/operations/ci-applies.md)" >> "${GITHUB_STEP_SUMMARY}"
             echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+          if git diff --no-renames --name-only HEAD^1 HEAD | grep -qE '^(github|modules/github-repository)/'; then
+            echo "::notice::github changed: apply by hand (github/README.md)"
+            echo "github changed: apply by hand (github/README.md)" >> "${GITHUB_STEP_SUMMARY}"
           fi
 
   comment-bootstrap:
@@ -181,7 +188,7 @@ jobs:
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         shell: bash
-        run: git diff --no-renames --name-only HEAD^1 HEAD | { grep -v '^bootstrap/' || true; } | scripts/ci-changed.sh apps
+        run: git diff --no-renames --name-only HEAD^1 HEAD | { grep -vE '^(bootstrap|github|modules/github-repository)/' || true; } | scripts/ci-changed.sh apps
 
       - name: Install OpenTofu (the pinned release only)
         if: steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true'
@@ -389,7 +396,7 @@ jobs:
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         shell: bash
-        run: git diff --no-renames --name-only HEAD^1 HEAD | { grep -v '^bootstrap/' || true; } | scripts/ci-changed.sh prod
+        run: git diff --no-renames --name-only HEAD^1 HEAD | { grep -vE '^(bootstrap|github|modules/github-repository)/' || true; } | scripts/ci-changed.sh prod
 
       - name: Install OpenTofu (the pinned release only)
         if: steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true'

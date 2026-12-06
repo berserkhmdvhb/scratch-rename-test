@@ -18,3 +18,7 @@ override.tf.json
 # local toolchain and working notes
 /.tools/
 /.superpowers/
+
+# GitHub root: import blocks with numeric IDs and private inputs stay local
+github/imports.local.tf
+github/*.local.tfvars
