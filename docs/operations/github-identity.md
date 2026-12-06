@@ -352,12 +352,8 @@ tofu -chdir=envs/apps plan -detailed-exitcode
 
 Expect: `Apply complete! Resources: 8 added, 0 changed, 0 destroyed.`, then `No changes.` (exit code 0).
 
-**The `remove_default_node_pool` warning.** Every plan of `envs/apps`, this verify plan included, prints a
-`Warning: Argument is deprecated` block for `remove_default_node_pool = true` in `modules/gcp-gke/main.tf`
-(`with module.gke.google_container_cluster.this`, "On newer cluster versions (1.36.4-gke.1469000+) omit
-initial_node_count and node_config ..."). It is expected and changes nothing: the cluster ignores that argument after
-creation, and the warning stays until the module moves to the node-pool-free form
-([module README](../../modules/gcp-gke/README.md)). Only a `Plan:` line or a resource change counts.
+**The `remove_default_node_pool` warning is gone.** The module no longer sets that argument, so a plan prints no
+`Warning: Argument is deprecated` for it. Only a `Plan:` line or a resource change counts.
 
 ✏️ Create each `drift-<env>` GitHub environment (no required reviewers, so the weekly run never waits; deployments
 limited to `main`, the one ref the providers admit), then set its variables from the outputs. Only these two creation
