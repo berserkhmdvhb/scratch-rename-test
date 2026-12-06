@@ -631,10 +631,11 @@ STUB
   run ! grep -rE 'tofu[^|]* apply' "$ROOT/.github/workflows/plan.yml" "$ROOT/.github/workflows/drift.yml"
 }
 
-@test "the github token carries exactly the App's seven read permissions, and the App secrets never touch GITHUB_ENV" {
+@test "the github App token step lists no permission-* input, and the App secrets never touch GITHUB_ENV" {
   for spec in plan.yml:plan-github drift.yml:drift-github; do
     b="$(job "${spec%%:*}" "${spec##*:}")"
-    [ "$(grep -oE 'permission-[a-z-]+: [a-z]+' <<<"$b" | sort | tr '\n' ' ')" = "permission-administration: read permission-contents: read permission-environments: read permission-members: read permission-organization-administration: read permission-pages: read permission-variables: read " ]
+    run ! grep -E 'permission-' <<<"$(grep -v '^ *#' <<<"$b")"
+    grep -q "the token takes the App's own permissions" <<<"$b"
     run ! grep -E 'GITHUB_ENV.*(GH_APP|app_id|key)|echo "(GH_APP|app-id=|private-key)[^"]*"[^>]*>> *"?\$\{?GITHUB_ENV' <<<"$b"
     grep -q 'steps.app-secrets.outputs.private-key' <<<"$b"
     grep -q 'steps.app-secrets.outputs.app-id' <<<"$b"

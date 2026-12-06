@@ -156,3 +156,13 @@ run_check() { PATH="$D/bin:$PATH" run "$ROOT/scripts/github-settings-check.sh" o
   [ "$status" -eq 1 ]
   grep -q '^FAIL merge-settings: .*infra.*allow_merge_commit' <<<"$output"
 }
+
+@test "merge-settings-rest is informational: visible when the REST view has the field, hidden when null, and the exit code is unchanged" {
+  put repos_o_infra '{"allow_squash_merge":false}'
+  PATH="$D/bin:$PATH" run bash -c "'$ROOT/scripts/github-settings-check.sh' o"
+  s1="$status"; grep -qx 'INFO merge-settings-rest: visible' <<<"$output"
+  put repos_o_infra '{"allow_squash_merge":null}'
+  PATH="$D/bin:$PATH" run bash -c "'$ROOT/scripts/github-settings-check.sh' o"
+  grep -qx 'INFO merge-settings-rest: hidden' <<<"$output"
+  [ "$status" -eq "$s1" ]
+}

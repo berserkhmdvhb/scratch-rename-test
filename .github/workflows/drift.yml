@@ -324,6 +324,8 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
           rm -f "${key}"
 
+      # The App itself is read-only (repository Administration, Contents, Environments, Pages, Variables; organization
+      # Administration, Members), so the token takes the App's own permissions; the action can't request Variables explicitly.
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app] the token must reach every repository of the organization, read-only
         id: app
         if: steps.cfg.outputs.configured == 'true'
@@ -331,13 +333,6 @@ jobs:
           app-id: ${{ steps.app-secrets.outputs.app-id }}
           private-key: ${{ steps.app-secrets.outputs.private-key }}
           owner: ${{ github.repository_owner }}
-          permission-administration: read
-          permission-contents: read
-          permission-environments: read
-          permission-members: read
-          permission-organization-administration: read
-          permission-pages: read
-          permission-variables: read
 
       - name: Mask and export the private inputs
         if: steps.cfg.outputs.configured == 'true'
