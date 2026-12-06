@@ -5,7 +5,7 @@
 # Usage: scripts/github-settings-check.sh [org]     (default org: lodestar-platform)
 # Output: one line per check: `OK <check>`, `FAIL <check>: <reason>` or `SKIP <check>: <reason>`.
 # Exit 1 if any check failed. The org Actions policy and workflow token permissions need admin:org: a 403 there is a SKIP, any other 403 a FAIL.
-# Needs: gh, jq.
+# Needs: gh, jq, curl.
 set -euo pipefail
 
 org="${1:-lodestar-platform}"
@@ -16,10 +16,12 @@ BASELINE="lodestar baseline"
 REPO_VARS=(DEPLOY_ENABLED DEPLOY_ENVS GCP_PROJECT_ID GKE_CLUSTER GKE_LOCATION RELEASE_APP_ID SERVICE_NAME)
 ENV_VARS=(EDGE_API_HOST EDGE_MODE SECRET_STORE_NAME TRUST_CF_CONNECTING_IP)
 ENV_VAR_ENVIRONMENTS=(dev qa)
+PUBLIC_IMAGES="${PUBLIC_IMAGES:-lodestar-platform/fullstack_template/backend lodestar-platform/fullstack_template/frontend}"
 REVIEWED_ENVIRONMENTS=(production infra-apply-apps infra-apply-prod)
 # ---------------------------------------------------------------------------------------------------------------
 
 command -v gh >/dev/null || { echo "error: gh is required" >&2; exit 1; }
+command -v curl >/dev/null || { echo "error: curl is required" >&2; exit 1; }
 command -v jq >/dev/null || { echo "error: jq is required" >&2; exit 1; }
 gh() { env -u GH_REPO gh "$@"; }
 
@@ -210,6 +212,17 @@ check_variables() {
   report variables "${p[@]}"
 }
 
+# public-images: each image must hand out an anonymous pull token (a private package fails anonymous cluster pulls).
+# No credential is sent and the token is never printed.
+check_public_images() {
+  local p=() img
+  for img in $PUBLIC_IMAGES; do
+    env -u GH_TOKEN -u GITHUB_TOKEN curl -fsS --max-time 20 "https://ghcr.io/token?scope=repository:${img}:pull" 2>/dev/null |
+      jq -e '(.token // "") | length > 0' >/dev/null 2>&1 || p+=("$img is not pullable anonymously (make the package public)")
+  done
+  report public-images "${p[@]}"
+}
+
 # merge-settings: github/merge-settings.json against GraphQL. A read-only token's REST view returns null for these,
 # GraphQL returns the real values. The GraphQL enums are the strings the provider uses.
 check_merge_settings() {
@@ -243,6 +256,7 @@ check_ruleset_contexts
 check_release_bypass
 check_environment_reviewers
 check_variables
+check_public_images
 check_merge_settings
 # Informational only (never changes the exit code): does the token's REST view of a repository include merge settings?
 if get "repos/$org/infra" && [[ "$(jq -r '.allow_squash_merge' <<<"$RESP")" != null ]]; then

@@ -24,6 +24,19 @@ echo "gh: HTTP 404 $path" >&2
 exit 1
 STUB
   chmod +x "$D/bin/gh"
+  # curl stub: logs its arguments and environment's auth, answers from $CURL_MODE (ok, http, notoken)
+  cat > "$D/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$CURL_LOG"
+[[ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]] || echo "credential in env" >> "$CURL_LOG"
+case "${CURL_MODE:-ok}" in
+  ok) echo '{"token":"sekret-anon-token"}' ;;
+  http) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22 ;;
+  notoken) echo '{"errors":[]}' ;;
+esac
+STUB
+  chmod +x "$D/bin/curl"
+  export CURL_LOG="$D/curl.log"
   export A
   # One repository in the merge settings; the stub answers graphql the same for every repository.
   printf '%s\n' '{"infra":{"allow_auto_merge":true,"allow_merge_commit":false,"allow_rebase_merge":false,"allow_squash_merge":true,"allow_update_branch":true,"delete_branch_on_merge":true,"merge_commit_title":"MERGE_MESSAGE","merge_commit_message":"PR_TITLE","squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY"}}' > "$D/merge-settings.json"
@@ -165,4 +178,19 @@ run_check() { PATH="$D/bin:$PATH" run "$ROOT/scripts/github-settings-check.sh" o
   PATH="$D/bin:$PATH" run bash -c "'$ROOT/scripts/github-settings-check.sh' o"
   grep -qx 'INFO merge-settings-rest: hidden' <<<"$output"
   [ "$status" -eq "$s1" ]
+}
+
+@test "public-images: OK with a token, FAIL on an HTTP error or a response without a token, no credential and no token printed" {
+  GH_TOKEN=ghp_x CURL_MODE=ok run_check
+  [ "$status" -eq 0 ]
+  grep -qx 'OK public-images' <<<"$output"
+  ! grep -q 'sekret-anon-token' <<<"$output"
+  ! grep -qiE 'authorization|credential in env' "$CURL_LOG"
+  grep -q 'scope=repository:lodestar-platform/fullstack_template/backend:pull' "$CURL_LOG"
+  for m in http notoken; do
+    CURL_MODE=$m run_check
+    [ "$status" -eq 1 ]
+    grep -q '^FAIL public-images: lodestar-platform/fullstack_template/backend is not pullable anonymously (make the package public)' <<<"$output"
+    ! grep -q 'sekret-anon-token' <<<"$output"
+  done
 }
