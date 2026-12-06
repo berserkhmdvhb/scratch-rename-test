@@ -189,3 +189,20 @@ run "import_lists_equal_the_module_defaults" {
     error_message = "local.service_name must stay the gcp-secrets default"
   }
 }
+
+# Two empty containers for the read-only GitHub App; only the planner (plan and drift) reads them, per secret.
+run "github_app_secrets_readable_only_by_the_planner" {
+  command = plan
+
+  assert {
+    condition     = toset(local.github_app_secrets) == toset(["lodestar-github-app-id", "lodestar-github-key"]) && length(google_secret_manager_secret.github_app) == 2
+    error_message = "exactly the two GitHub App secret containers"
+  }
+  assert {
+    condition = alltrue([
+      for _, b in google_secret_manager_secret_iam_member.github_app_ci_planner :
+      b.role == "roles/secretmanager.secretAccessor" && b.member == "serviceAccount:tofu-planner@your-project-id.iam.gserviceaccount.com"
+    ]) && length(google_secret_manager_secret_iam_member.github_app_ci_planner) == 2
+    error_message = "one secret-level secretAccessor grant per secret, to the planner only"
+  }
+}
