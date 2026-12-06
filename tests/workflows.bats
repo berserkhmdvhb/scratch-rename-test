@@ -666,3 +666,13 @@ STUB
     grep -q 'exit 1' <<<"$step"
   done
 }
+
+@test "the github state check tells a missing state apart from a failed check" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    step="$(job "${spec%%:*}" "${spec##*:}" | sed -n '/Check that the github state exists/,/Read the App credentials/p')"
+    grep -qF '*"matched no objects"*' <<<"$step"
+    grep -q 'Run make github-init once, locally' <<<"$step"
+    grep -q 'Could not check the github state (the CI identity needs read access to the state bucket): ' <<<"$step"
+    grep -q 'head -n 1' <<<"$step"
+  done
+}

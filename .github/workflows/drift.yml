@@ -303,8 +303,14 @@ jobs:
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
         run: |
-          if ! gcloud storage ls "gs://${TF_STATE_BUCKET}/github/default.tfstate" >/dev/null 2>&1; then
-            msg="The github state does not exist yet. Run make github-init once, locally (the CI identity is read-only and cannot create it)."
+          code=0
+          err="$(gcloud storage ls "gs://${TF_STATE_BUCKET}/github/default.tfstate" 2>&1 >/dev/null)" || code=$?
+          if [[ "${code}" -ne 0 ]]; then
+            if [[ "${err}" == *"matched no objects"* ]]; then
+              msg="The github state does not exist yet. Run make github-init once, locally (the CI identity is read-only and cannot create it)."
+            else
+              msg="Could not check the github state (the CI identity needs read access to the state bucket): $(printf '%s' "${err}" | head -n 1 | tr -d '\r')"
+            fi
             echo "::error::${msg}"
             echo "${msg}" >> "${GITHUB_STEP_SUMMARY}"
             exit 1
