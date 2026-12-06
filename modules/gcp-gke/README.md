@@ -20,13 +20,11 @@ create-only, ignored afterwards). The maintenance window's start date must fall 
 
 The cluster was first created by hand and both resources are meant to be imported, not created: every set
 argument equals the live value, and everything else is left unset so the provider keeps what the API
-reports. The cluster is declared with `remove_default_node_pool` and `initial_node_count` (GKE needs a pool
-at creation) and ignores `node_pool`, `node_config`, `initial_node_count` and `remove_default_node_pool`, so
-the pool managed by the separate resource never fights it. The pool ignores `node_count` (the autoscaler
+reports. The cluster sets no `remove_default_node_pool`, `initial_node_count` or `node_config`, so a new cluster
+is created without a default pool (this needs GKE 1.36.4-gke.1469000 or later). It still ignores `node_pool`,
+`node_config`, `initial_node_count` and `remove_default_node_pool`, because the live cluster was made with
+gcloud, so the pool managed by the separate resource never fights it. The pool ignores `node_count` (the autoscaler
 owns it) and `initial_node_count` (create-only). `deletion_protection` is a provider-only setting.
-
-The provider marks `remove_default_node_pool` deprecated for cluster versions 1.36.4 and later; plans show
-that warning until the module moves to the node-pool-free form.
 
 ## Security baseline (task L1.4)
 

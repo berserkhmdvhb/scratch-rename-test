@@ -373,6 +373,17 @@ pool IDs `gh-<key>` and appear in resource addresses), `deployer_account_id` is 
 
 ### 3.2 Init and plan
 
+First, read-only: the cluster module sets no default pool, which GKE accepts from 1.36.4-gke.1469000. Check the
+release channel's default version (the module's default channel is the one in `modules/gcp-gke/variables.tf`):
+
+```bash
+gcloud container get-server-config --project "${PROD_PROJECT_ID}" --location "${PROD_REGION}" \
+  --format='yaml(channels)'
+```
+
+Expect: the `defaultVersion` of your release channel is `1.36.4-gke.1469000` or later. If it is older, stop before
+the apply and say so.
+
 ✏️ (writes a saved plan; nothing changes in Google Cloud)
 
 ```bash
