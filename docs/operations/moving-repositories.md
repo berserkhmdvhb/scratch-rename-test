@@ -4,11 +4,15 @@ Part of the [operations runbook](README.md). The CI logins no longer depend on a
 are keyed on the repository ID and the workflow pin accepts any owner and name. This page is the owner's procedure for
 a move: it was run for this repository to the organization `lodestar-platform`, renamed `infra`.
 
-**The transition is still in place.** The temporary second owner ID (`github_transfer_owner_id` and its secret
-`TF_GITHUB_TRANSFER_OWNER_ID`), the subject members, the `sub_claim_prefix` inputs and the repository-name inputs stay
-until every repository whose identity lives here has moved and passed its checks. Each identity's owner ID is swapped
-only after its own repository has moved. Then the transition is removed in one change, and a later transfer to a new
-owner needs it restored, temporarily.
+**The transition was removed after the December 2026 move.** The temporary second owner ID (`github_transfer_owner_id`
+and its secret `TF_GITHUB_TRANSFER_OWNER_ID`), the subject members, the `sub_claim_prefix` inputs and the
+repository-name inputs no longer exist; the conditions accept the owner ID alone. A future transfer to a new owner needs
+the transition back, temporarily. Restore its inputs, members and workflow lines from the parent of the commit that
+removed them (the commit titled `refactor(identity): remove the owner-transfer transition`: find it with
+`git log --format=%H -n 1 --grep='remove the owner-transfer transition'`, then read `git show <hash>` and apply the
+reverse on a branch, for example with `git revert --no-commit <hash>`), merge that, run the procedure below, and remove
+the transition again afterwards. The steps below describe the procedure with the transition restored. The reasons are in the plan, phase 6
+([`docs/plans/2026-11-20-lodestar-infra-plan.md`](../plans/2026-11-20-lodestar-infra-plan.md)).
 
 The repositories now live in the organization `lodestar-platform`:
 
