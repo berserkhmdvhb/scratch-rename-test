@@ -43,8 +43,8 @@ run "apis_include_serviceusage" {
     error_message = "Service Usage must be enabled (envs/apps bills requests to the project)"
   }
   assert {
-    condition     = length(google_project_service.apis) == 3
-    error_message = "cloudkms, storage and serviceusage"
+    condition     = length(google_project_service.apis) == 4
+    error_message = "cloudkms, storage, serviceusage and secretmanager"
   }
 }
 
@@ -150,3 +150,19 @@ run "conditions_use_the_owner_id_only" {
   }
 }
 
+
+run "github_app_secrets_readable_only_by_the_planner" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(google_secret_manager_secret.github_app)) == toset(["lodestar-github-app-id", "lodestar-github-key"])
+    error_message = "exactly the two GitHub App secret containers"
+  }
+  assert {
+    condition = length(google_secret_manager_secret_iam_member.github_app_planner) == 2 && alltrue([
+      for _, b in google_secret_manager_secret_iam_member.github_app_planner :
+      b.role == "roles/secretmanager.secretAccessor" && b.member == "serviceAccount:${module.ci_planner.ci_service_account}"
+    ])
+    error_message = "one secret-level secretAccessor member per secret, the planner only"
+  }
+}
