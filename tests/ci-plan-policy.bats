@@ -10,7 +10,7 @@ setup() {
   FX="$ROOT/tests/fixtures/plans"
   S="$BATS_TEST_TMPDIR/summary.md"
   : > "$S"
-  unset ALLOW_DESTROY ALLOW_PRIVILEGED_IAM ALLOW_IDENTITY_CHANGE
+  unset ALLOW_DESTROY ALLOW_PRIVILEGED_IAM ALLOW_IDENTITY_CHANGE ALLOW_GITHUB_DESTROY
 }
 
 # policy <fixture> [env...]: runs the script and asserts the sentinel is nowhere in stdout, stderr or the summary.
@@ -56,6 +56,33 @@ plan() {
 
 @test "destroy: a replace" {
   hit replace ALLOW_DESTROY '- destroy: google_compute_network.n (delete, create)'
+}
+
+@test "github-destroy: a delete of a repository" {
+  hit github-delete ALLOW_GITHUB_DESTROY '- github-destroy: github_repository.r (delete)'
+}
+
+@test "github-destroy: a replace of a ruleset" {
+  hit github-replace ALLOW_GITHUB_DESTROY '- github-destroy: github_repository_ruleset.main (delete, create)'
+}
+
+@test "github-destroy: every guarded type, and ALLOW_DESTROY does not pass it" {
+  for t in github_repository github_repository_ruleset github_repository_environment; do
+    one_change "$t" delete
+    : > "$S"
+    ALLOW_DESTROY=true run "$SCRIPT" "$BATS_TEST_TMPDIR/t.json" "$S"
+    [ "$status" -eq 3 ]
+    grep -qxF -- "- github-destroy: $t.x (delete)" "$S"
+    ALLOW_GITHUB_DESTROY=true run "$SCRIPT" "$BATS_TEST_TMPDIR/t.json" "$S"
+    [ "$status" -eq 0 ]
+  done
+  run ! grep -q SENTINEL "$S"
+}
+
+@test "github-destroy: an update of a repository passes" {
+  one_change github_repository update
+  run "$SCRIPT" "$BATS_TEST_TMPDIR/t.json" "$S"
+  [ "$status" -eq 0 ]
 }
 
 @test "deletion-protection: true to false" {

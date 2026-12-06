@@ -67,7 +67,7 @@ resources() { grep -cE "^resource \"$2\" \"$3\" \{" "$1"; }
 @test "the repository-name input is gone from the modules, envs/apps and the workflows" {
   run ! grep -rn 'TF_VAR_github_repository' "$ROOT/.github"
   run ! grep -rnE 'variable "github_repository"|tflint-ignore: terraform_unused_declarations' "$ROOT/modules" "$ROOT/envs/apps"
-  run ! grep -rn 'github_repository' "$ROOT/modules" "$ROOT/envs/apps" --include=*.tf --include=*.hcl --include=*.example
+  run ! grep -rn 'github_repository' "$ROOT/modules" "$ROOT/envs/apps" --exclude-dir=github-repository --include=*.tf --include=*.hcl --include=*.example
   run ! grep -rn 'github_repository *=' "$ROOT/bootstrap/ci.tf" "$ROOT/bootstrap/prod/ci.tf" "$ROOT/envs/prod/main.tf"
 }
 
