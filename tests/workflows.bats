@@ -569,7 +569,7 @@ STUB
     b="$(job "${spec%%:*}" "${spec##*:}")"
     grep -q 'gcloud secrets versions access latest --secret=lodestar-github-app-id' <<<"$b"
     grep -q 'gcloud secrets versions access latest --secret=lodestar-github-key' <<<"$b"
-    run ! grep -E 'secrets\.' <<<"$(grep -vE 'secrets\.(GCP_CI_WIF_PROVIDER|GCP_CI_SA|TF_PROJECT_ID|TF_STATE_BUCKET|TF_STATE_KMS_KEY_ID) }}' <<<"$b")"
+    run ! grep -E '(^|[^-])secrets\.' <<<"$(grep -vE '(^|[^-])secrets\.(GCP_CI_WIF_PROVIDER|GCP_CI_SA|TF_PROJECT_ID|TF_STATE_BUCKET|TF_STATE_KMS_KEY_ID) }}' <<<"$b")"
     run ! grep -E 'vars\.' <<<"$b"
     grep -qE 'actions/create-github-app-token@[0-9a-f]{40} ' <<<"$b"
     grep -q 'workload_identity_provider: ${{ secrets.GCP_CI_WIF_PROVIDER }}' <<<"$b"
@@ -583,7 +583,7 @@ STUB
     # the App credentials are masked before the token is minted
     [ "$(grep -n 'add-mask::${app_id}' <<<"$b" | head -1 | cut -d: -f1)" -lt "$(grep -n 'create-github-app-token@' <<<"$b" | head -1 | cut -d: -f1)" ]
     # the key is masked line by line, before it is exported
-    [ "$(grep -n 'add-mask::${line}' <<<"$b" | head -1 | cut -d: -f1)" -lt "$(grep -n 'GH_APP_KEY<<' <<<"$b" | head -1 | cut -d: -f1)" ]
+    [ "$(grep -n 'add-mask::${line}' <<<"$b" | head -1 | cut -d: -f1)" -lt "$(grep -n 'private-key<<' <<<"$b" | head -1 | cut -d: -f1)" ]
     # the inputs step precedes the import generation, the plan and the check
     i="$(grep -n 'scripts/ci-github-inputs.sh' <<<"$b" | head -1 | cut -d: -f1)"
     for later in 'scripts/github-import-ids.sh' 'scripts/ci-plan.sh' 'scripts/github-settings-check.sh'; do
@@ -610,12 +610,14 @@ STUB
     run ! grep -E 'echo[^|]*TF_VAR_[a-z_]+=\$' <<<"$b"
     run ! grep -E 'cat[^|]*github-app\.pem *($|[^>])' <<<"$(grep -v '^ *cat "\${key}"$' <<<"$b")"
     grep -q 'rm -f "${RUNNER_TEMP}/github-app.pem"' <<<"$b"
+    run ! grep -E 'GITHUB_ENV|GH_APP' <<<"$b"
   done
 }
 
 @test "a settings-check FAIL fails the drift job but not the pull request plan" {
   grep -q 'exit "${code}"' <<<"$(job drift.yml drift-github)"
-  run ! grep -q 'exit "${code}"' <<<"$(job plan.yml plan-github | sed -n '/Check the settings/,$p')"
+  run ! grep -q 'exit "${code}"' <<<"$(job plan.yml plan-github | sed -n '/Check the settings/,/Remove the summary/p')"
+  grep -q 'exit "${code}"' <<<"$(job plan.yml plan-github | sed -n '/Policy checks/,/Check the settings/p')"
 }
 
 @test "apply.yml never plans or applies github/" {
@@ -627,4 +629,14 @@ STUB
 
 @test "the github root is applied only by hand" {
   run ! grep -rE 'tofu[^|]* apply' "$ROOT/.github/workflows/plan.yml" "$ROOT/.github/workflows/drift.yml"
+}
+
+@test "the github token carries exactly the App's seven read permissions, and the App secrets never touch GITHUB_ENV" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    [ "$(grep -oE 'permission-[a-z-]+: [a-z]+' <<<"$b" | sort | tr '\n' ' ')" = "permission-administration: read permission-contents: read permission-environments: read permission-members: read permission-organization-administration: read permission-pages: read permission-variables: read " ]
+    run ! grep -E 'GITHUB_ENV.*(GH_APP|app_id|key)|echo "(GH_APP|app-id=|private-key)[^"]*"[^>]*>> *"?\$\{?GITHUB_ENV' <<<"$b"
+    grep -q 'steps.app-secrets.outputs.private-key' <<<"$b"
+    grep -q 'steps.app-secrets.outputs.app-id' <<<"$b"
+  done
 }

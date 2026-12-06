@@ -277,6 +277,7 @@ jobs:
       # The read-only App's ID and key come from Secret Manager (never from GitHub secrets). Every value and every line of
       # the key is masked before anything else runs.
       - name: Read the App credentials from Secret Manager
+        id: app-secrets
         if: steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true'
         env:
           TF_PROJECT_ID: ${{ secrets.TF_PROJECT_ID }}
@@ -289,36 +290,30 @@ jobs:
           while IFS= read -r line; do
             if [[ -n "${line}" ]]; then echo "::add-mask::${line}"; fi
           done < "${key}"
+          delim="ghadelim_$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
           {
-            echo "GH_APP_ID=${app_id}"
-            echo "GH_APP_KEY<<END_OF_GH_APP_KEY"
+            echo "app-id=${app_id}"
+            echo "private-key<<${delim}"
             cat "${key}"
             echo
-            echo "END_OF_GH_APP_KEY"
-          } >> "${GITHUB_ENV}"
+            echo "${delim}"
+          } >> "${GITHUB_OUTPUT}"
+          rm -f "${key}"
 
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app] the token must reach every repository of the organization, read-only
         id: app
         if: steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true'
         with:
-          app-id: ${{ env.GH_APP_ID }}
-          private-key: ${{ env.GH_APP_KEY }}
+          app-id: ${{ steps.app-secrets.outputs.app-id }}
+          private-key: ${{ steps.app-secrets.outputs.private-key }}
           owner: ${{ github.repository_owner }}
-          permission-actions: read
           permission-administration: read
+          permission-contents: read
           permission-environments: read
           permission-members: read
           permission-organization-administration: read
+          permission-pages: read
           permission-variables: read
-
-      - name: Drop the App credentials from the environment
-        if: always()
-        run: |
-          {
-            echo "GH_APP_ID="
-            echo "GH_APP_KEY="
-          } >> "${GITHUB_ENV}"
-          rm -f "${RUNNER_TEMP}/github-app.pem"
 
       - name: Mask and export the private inputs
         if: steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true'
@@ -365,11 +360,11 @@ jobs:
             echo
             cat "${RUNNER_TEMP}/policy.md"
           } >> "${GITHUB_STEP_SUMMARY}"
-          if [[ "${code}" -ne 0 && "${code}" -ne 3 ]]; then exit "${code}"; fi
+          exit "${code}"
 
       - name: Check the settings that are not managed as code
         id: check
-        if: steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true'
+        if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true' }}
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
@@ -384,4 +379,4 @@ jobs:
 
       - name: Remove the summary files
         if: always()
-        run: rm -f "${RUNNER_TEMP}/summary.md" "${RUNNER_TEMP}/issue.md" "${RUNNER_TEMP}/policy.md" "${RUNNER_TEMP}/check.txt" "${RUNNER_TEMP}/plan.json"
+        run: rm -f "${RUNNER_TEMP}/github-app.pem" "${RUNNER_TEMP}/summary.md" "${RUNNER_TEMP}/issue.md" "${RUNNER_TEMP}/policy.md" "${RUNNER_TEMP}/check.txt" "${RUNNER_TEMP}/plan.json"
