@@ -47,6 +47,8 @@ stops before anything is applied.
 1. Export a short-lived, org-scoped write token: `export GITHUB_TOKEN="$(gh auth token)"` (or a token you minted for
    this apply). Also set the state inputs (`TF_VAR_state_bucket`, `TF_VAR_state_kms_key_id`) and log in to the cloud.
 2. Run `make github-apply`. It derives the private inputs (never printed), generates the import blocks, plans, prints
-   the counts and the policy result, and asks `Type apply to apply this plan:`. Only `apply` applies the saved plan;
-   anything else exits without applying.
+   the counts (with imports), one line per change (`create`, `update`, `delete`, `replace`, `import` or
+   `import+update`, with the names of the changed attributes, never a value) and the policy result, and asks `Type apply to apply this plan:`. Only `apply` applies the saved plan;
+   anything else exits without applying. With `GITHUB_APPLY_SHOW_FULL=1` it also prints the full plan before the
+   prompt; that view holds IDs, so keep it on your screen.
 3. Delete the token afterwards: `unset GITHUB_TOKEN` (and revoke it if you minted one).

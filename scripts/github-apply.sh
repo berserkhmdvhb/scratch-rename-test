@@ -5,7 +5,7 @@
 # Also needs the state inputs as TF_VAR_state_bucket and TF_VAR_state_kms_key_id (or github/*.local.tfvars) and your
 # own cloud login for the state. Steps: derive the private inputs (scripts/ci-github-inputs.sh, masked and never
 # printed), generate the import blocks, init, plan to a temporary file, run scripts/ci-plan-policy.sh on the plan JSON
-# (every ALLOW_* false), print the counts and the policy result. A policy hit exits 3 before anything is applied.
+# (every ALLOW_* false), print the counts, one line per change (never a value) and the policy result. A policy hit exits 3 before anything is applied.
 # Otherwise it asks `Type apply to apply this plan:` and applies only the saved plan file on exactly `apply`;
 # any other answer exits 0 and applies nothing. The plan files are removed on exit. No token or ID is printed.
 set -Eeuo pipefail
@@ -27,9 +27,26 @@ tofu -chdir="$root/github" init -no-color -input=false >/dev/null
 tofu -chdir="$root/github" plan -no-color -input=false -out="$work/plan" >/dev/null
 tofu -chdir="$root/github" show -no-color -json "$work/plan" >"$work/plan.json"
 
-jq -r '[(.resource_changes // [])[] | .change.actions] as $a
-  | def n(f): [$a[] | select(f)] | length;
-  "Plan: \(n(. == ["create"])) to add, \(n(. == ["update"])) to change, \(n(. == ["delete"])) to destroy, \(n(. == ["delete", "create"] or . == ["create", "delete"])) to replace."' "$work/plan.json"
+# Counts and one line per change: addresses, actions and the names of changed attributes, never a value.
+jq -r '
+  def imp: .change.importing != null;
+  def act: .change.actions;
+  [(.resource_changes // [])[]] as $c
+  | def n(f): [$c[] | select(f)] | length;
+  "Plan: \(n(imp)) to import, \(n(act == ["create"])) to add, \(n(act == ["update"])) to change, \(n(act == ["delete"])) to destroy, \(n(act == ["delete", "create"] or act == ["create", "delete"])) to replace.",
+  ($c[] | select((act != ["no-op"] and act != ["read"]) or imp)
+    | (act | if . == ["create"] then "create" elif . == ["update"] then "update" elif . == ["delete"] then "delete"
+        elif . == ["delete", "create"] or . == ["create", "delete"] then "replace" else "" end) as $a
+    | (if imp then (if $a == "" then "import" else "import+\($a)" end) else $a end) as $label
+    | ((.change.before // {}) as $b | (.change.after // {}) as $f | (.change.after_unknown // {}) as $u
+        | ([($b | keys[]), ($f | keys[])] | unique | map(select($b[.] != $f[.])) + [$u | to_entries[] | select(.value == true) | .key] | unique)) as $k
+    | "\($label) \(.address)" + (if ($label | endswith("update")) and ($k | length) > 0 then " (changed: \($k | join(", ")))" else "" end))
+' "$work/plan.json"
+
+if [[ "${GITHUB_APPLY_SHOW_FULL:-}" == 1 ]]; then
+  echo "The full plan below holds IDs; keep it on this screen and do not paste it anywhere."
+  tofu -chdir="$root/github" show -no-color "$work/plan"
+fi
 
 code=0
 "$here/ci-plan-policy.sh" "$work/plan.json" "$work/policy.md" >/dev/null || code=$?

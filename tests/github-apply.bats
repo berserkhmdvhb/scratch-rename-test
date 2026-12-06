@@ -27,6 +27,7 @@ STUB
 #!/usr/bin/env bash
 echo "$*" >> "$TOFU_LOG"
 case "$*" in
+  *" show -no-color "[!-]*) echo "STUB FULL PLAN" ;;
   *" show "*) cat "$PLAN_JSON" ;;
   *" plan "*) for a in "$@"; do [[ "$a" == -out=* ]] && echo planfile > "${a#-out=}"; done ;;
 esac
@@ -48,7 +49,7 @@ run_apply() { PATH="$D/bin:$PATH" GITHUB_TOKEN=tok-secret-123 run bash -c "print
   run_apply apply
   [ "$status" -eq 0 ]
   out="$output"
-  grep -q '^Plan: 0 to add, 1 to change, 0 to destroy, 0 to replace\.$' <<<"$output"
+  grep -q '^Plan: 0 to import, 0 to add, 1 to change, 0 to destroy, 0 to replace\.$' <<<"$output"
   grep -q 'Type apply to apply this plan' <<<"$output"
   run ! grep -E '900[1-4]|tok-secret-123' <<<"$out"
   [ "$(grep -c . "$TOFU_LOG")" -eq 4 ]
@@ -84,4 +85,34 @@ run_apply() { PATH="$D/bin:$PATH" GITHUB_TOKEN=tok-secret-123 run bash -c "print
   PATH="$D/bin:$PATH" GITHUB_TOKEN=t TMPDIR="$TMPDIR" run bash -c "echo no | \"$D/scripts/github-apply.sh\""
   [ "$status" -eq 0 ]
   [ -z "$(ls -A "$TMPDIR")" ]
+}
+
+rich_plan() {
+  cat > "$PLAN_JSON" <<'JSON'
+{"format_version":"1.2","resource_changes":[
+ {"address":"a.imported","change":{"actions":["no-op"],"importing":{"id":"x"},"before":{"k":1},"after":{"k":1}}},
+ {"address":"b.both","change":{"actions":["update"],"importing":{"id":"y"},"before":{"p":1,"q":2,"r":3},"after":{"p":424242,"q":535353,"r":3},"after_unknown":{"s":false}}},
+ {"address":"c.new","change":{"actions":["create"],"before":null,"after":{"z":646464}}},
+ {"address":"d.gone","change":{"actions":["delete"],"before":{"z":1},"after":null}}]}
+JSON
+}
+
+@test "each change is listed with its attribute names and no value, and the counts include imports" {
+  rich_plan
+  run_apply no
+  out="$output"
+  grep -qx 'Plan: 2 to import, 1 to add, 1 to change, 1 to destroy, 0 to replace.' <<<"$out"
+  grep -qx 'import a.imported' <<<"$out"
+  grep -qx 'import+update b.both (changed: p, q)' <<<"$out"
+  grep -qx 'create c.new' <<<"$out"
+  grep -qx 'delete d.gone' <<<"$out"
+  run ! grep -E '424242|535353|646464|STUB FULL PLAN' <<<"$out"
+}
+
+@test "GITHUB_APPLY_SHOW_FULL=1 prints the warning and the full plan before the prompt" {
+  rich_plan
+  GITHUB_APPLY_SHOW_FULL=1 run_apply no
+  out="$output"
+  grep -qx 'The full plan below holds IDs; keep it on this screen and do not paste it anywhere.' <<<"$out"
+  grep -q 'STUB FULL PLAN' <<<"$out"
 }
