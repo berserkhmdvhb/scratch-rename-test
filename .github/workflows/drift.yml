@@ -420,6 +420,8 @@ jobs:
         run: |
           code=0
           scripts/github-settings-check.sh > "${RUNNER_TEMP}/check.txt" || code=$?
+          # Names and OK, FAIL, INFO or SKIP verdicts only, never an ID: safe in the log, which the API can read.
+          cat "${RUNNER_TEMP}/check.txt"
           {
             echo "### Settings check"
             echo

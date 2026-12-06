@@ -32,7 +32,7 @@ are generated into the untracked `imports.local.tf` by `scripts/github-import-id
 - `plan.yml` plans this root on pull requests that touch it (job `plan-github`), and `drift.yml` plans it weekly on
   `main` and opens an issue "Drift detected in github" when something differs (job `drift-github`). Both also run
   `scripts/github-settings-check.sh` and put its OK, FAIL and SKIP lines in the job summary; in the weekly run a FAIL
-  fails the job. One of the checks is that the template's images give out an anonymous pull token (public packages).
+  fails the job. One of the checks is that the template's four public images (backend, frontend, waf and the Helm chart) give out an anonymous pull token (public packages).
 - The jobs use a read-only GitHub App. Its ID and private key are read from Secret Manager with the planner's keyless
   identity and masked before anything else runs; nothing about the App is in GitHub secrets or variables.
 - The owner's user ID, the release App's ID and every numeric ID are read at run time, masked before they are exported,

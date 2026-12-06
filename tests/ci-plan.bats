@@ -61,6 +61,17 @@ if [[ "$args" == *" show "* ]]; then
     jq -n '{resource_changes: [{address: "module.x.this[\"##[warning]x ::stop-commands::x `<!-- ``` \n y&>\"]",
       change: {actions: ["create"]}}]}'; exit 0
   fi
+  if [[ -n "${TOFU_IMPORT:-}" ]]; then
+    cat <<'JSON'
+{"resource_changes":[
+ {"address":"module.r.github_repository.a","change":{"actions":["no-op"],"importing":{"id":"SENTINEL-ID"},"after":{"name":"SENTINEL-AFTER"}}},
+ {"address":"module.r.github_repository.b","change":{"actions":["update"],"importing":{"id":"SENTINEL-ID"},"after":{"name":"SENTINEL-AFTER"}}},
+ {"address":"module.r.github_repository.c","change":{"actions":["create"]}},
+ {"address":"module.r.github_repository.d","change":{"actions":["no-op"]}}
+]}
+JSON
+    exit 0
+  fi
   if [[ -n "${TOFU_EMPTY:-}" ]]; then echo '{"resource_changes":[]}'; exit 0; fi
   cat <<'JSON'
 {"resource_changes":[
@@ -90,7 +101,7 @@ STUB
   run "$SCRIPT" "$D/summary.md"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  [ "$(sed -n 1p "$D/summary.md")" = "Plan: 1 to add, 1 to change, 1 to destroy, 1 to replace." ]
+  [ "$(sed -n 1p "$D/summary.md")" = "Plan: 0 to import, 1 to add, 1 to change, 1 to destroy, 1 to replace." ]
   [ "$(sed -n 3p "$D/summary.md")" = '```text' ]
   grep -qxF -- '- module.a.google_x.one: create' "$D/summary.md"
   grep -qxF -- '- module.b.google_y.three: delete, create' "$D/summary.md"
@@ -98,6 +109,16 @@ STUB
   run ! grep -q 'five\|six' "$D/summary.md"
   run ! grep -q SENTINEL "$D/summary.md"
   grep -qx 'exitcode=2' "$GITHUB_OUTPUT"
+}
+
+@test "imports are counted and listed, with addresses and actions only" {
+  TOFU_IMPORT=1 run "$SCRIPT" "$D/summary.md"
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 1p "$D/summary.md")" = "Plan: 2 to import, 1 to add, 1 to change, 0 to destroy, 0 to replace." ]
+  grep -qxF -- '- module.r.github_repository.a: import' "$D/summary.md"
+  grep -qxF -- '- module.r.github_repository.b: import+update' "$D/summary.md"
+  grep -qxF -- '- module.r.github_repository.c: create' "$D/summary.md"
+  run ! grep -q 'github_repository.d\|SENTINEL' "$D/summary.md"
 }
 
 @test "nothing of the plan or of the init output is printed" {
@@ -110,7 +131,7 @@ STUB
   TOFU_EMPTY=1 TOFU_CODE=0 run "$SCRIPT" "$D/summary.md"
   [ "$status" -eq 0 ]
   grep -qx 'exitcode=0' "$GITHUB_OUTPUT"
-  [ "$(cat "$D/summary.md")" = "$(printf 'Plan: 0 to add, 0 to change, 0 to destroy, 0 to replace.\n\nNo changes.')" ]
+  [ "$(cat "$D/summary.md")" = "$(printf 'Plan: 0 to import, 0 to add, 0 to change, 0 to destroy, 0 to replace.\n\nNo changes.')" ]
 }
 
 @test "a failing plan prints only the error line, uncoloured, and exits 1" {
@@ -257,7 +278,7 @@ JSON
   [ "$status" -eq 0 ]
   [ "$(cat "$D/kept.tfplan")" = opaque ]
   jq -e '.resource_changes | length == 6' "$D/kept.json"
-  [ "$(sed -n 1p "$D/summary.md")" = "Plan: 1 to add, 1 to change, 1 to destroy, 1 to replace." ]
+  [ "$(sed -n 1p "$D/summary.md")" = "Plan: 0 to import, 1 to add, 1 to change, 1 to destroy, 1 to replace." ]
   [ -z "$(find "$D" -maxdepth 1 -name 'ci-plan.*')" ]
   run ! grep -q SENTINEL <<<"$output"
 }

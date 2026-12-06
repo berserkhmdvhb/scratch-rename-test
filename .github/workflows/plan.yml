@@ -383,6 +383,8 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           scripts/github-settings-check.sh > "${RUNNER_TEMP}/check.txt" || true
+          # Names and OK, FAIL, INFO or SKIP verdicts only, never an ID: safe in the log, which the API can read.
+          cat "${RUNNER_TEMP}/check.txt"
           {
             echo "### Settings check"
             echo

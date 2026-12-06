@@ -194,3 +194,11 @@ run_check() { PATH="$D/bin:$PATH" run "$ROOT/scripts/github-settings-check.sh" o
     ! grep -q 'sekret-anon-token' <<<"$output"
   done
 }
+
+@test "public-images checks all four public template images by default" {
+  CURL_MODE=ok run_check
+  for i in backend frontend waf charts/your-service-name; do
+    grep -q "scope=repository:lodestar-platform/fullstack_template/${i}:pull" "$CURL_LOG"
+  done
+  [ "$(grep -c 'scope=repository' "$CURL_LOG")" -eq 4 ]
+}

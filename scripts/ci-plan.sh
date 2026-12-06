@@ -6,7 +6,7 @@
 # Reads the OpenTofu variables from the TF_VAR_* environment (the workflow maps repository secrets to
 # them, so GitHub masks every value). Runs init and `plan -lock=false -detailed-exitcode -out`, with all
 # tofu output going to a runner-local log. The summary is built from `tofu show -json` with jq and holds
-# only the counts and, per changed resource, its address and actions: never an attribute value.
+# only the counts (imports included) and, per changed or imported resource, its address and actions: never an attribute value.
 # On a failure it prints only the clause of each log line that starts with "Error: " (at most 20; error_clauses in
 # scripts/lib-redact.sh), after replacing every TF_VAR_* value (except region and zone) and every REDACT_* value
 # with *** by literal match. GitHub masks
@@ -56,12 +56,15 @@ if [[ "$code" -ne 0 && "$code" -ne 2 ]]; then fail "tofu plan failed"; fi
 tofu -chdir="$dir" show -no-color -json "$plan" >"$json" 2>>"$log" || fail "tofu show failed"
 
 jq -r "$SAFE_ADDR_JQ"'
-  [(.resource_changes // [])[] | select(.change.actions | . != ["no-op"] and . != ["read"])] as $c
-  | def n(f): [$c[] | select(.change.actions | f)] | length;
-  "Plan: \(n(. == ["create"])) to add, \(n(. == ["update"])) to change, \(n(. == ["delete"])) to destroy, \(n(. == ["delete", "create"] or . == ["create", "delete"])) to replace.",
+  def imp: .change.importing != null;
+  def lbl: (.change.actions | join(", ")) as $a
+    | if imp then (if $a == "no-op" then "import" else "import+\($a)" end) else $a end;
+  [(.resource_changes // [])[] | select(imp or (.change.actions | . != ["no-op"] and . != ["read"]))] as $c
+  | def n(f): [$c[] | select(f)] | length;
+  "Plan: \(n(imp)) to import, \(n(.change.actions == ["create"])) to add, \(n(.change.actions == ["update"])) to change, \(n(.change.actions == ["delete"])) to destroy, \(n(.change.actions == ["delete", "create"] or .change.actions == ["create", "delete"])) to replace.",
   "",
   (if ($c | length) == 0 then "No changes."
-   else "```text", ($c[] | "- \(.address | safe_addr): \(.change.actions | join(", "))"), "```" end)
+   else "```text", ($c[] | "- \(.address | safe_addr): \(lbl)"), "```" end)
 ' "$json" | redact >"$summary"
 
 echo "exitcode=$code" >>"${GITHUB_OUTPUT:-/dev/null}"
