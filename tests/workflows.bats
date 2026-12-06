@@ -676,3 +676,12 @@ STUB
     grep -q 'head -n 1' <<<"$step"
   done
 }
+
+@test "the github settings check is printed to the log as well as the summary" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    step="$(job "${spec%%:*}" "${spec##*:}" | sed -n '/Check the settings that are not managed/,/Remove the summary files/p')"
+    [ "$(grep -c 'cat "${RUNNER_TEMP}/check.txt"' <<<"$step")" -eq 2 ]
+    first="$(grep -n 'cat "${RUNNER_TEMP}/check.txt"' <<<"$step" | head -1 | cut -d: -f1)"
+    [ "$first" -lt "$(grep -n 'GITHUB_STEP_SUMMARY' <<<"$step" | head -1 | cut -d: -f1)" ]
+  done
+}
