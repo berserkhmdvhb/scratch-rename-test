@@ -21,6 +21,8 @@ resource "google_secret_manager_secret" "github_app" {
       }
     }
   }
+
+  depends_on = [google_project_service.apis]
 }
 
 # Secret-level grants (not project-level): only the read-only planner, which plan and drift both use, reads them.
