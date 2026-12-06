@@ -30,9 +30,7 @@
       "roles/secretmanager.secretAccessor",
       "roles/stackdriver.resourceMetadata.writer"
     ],
-    "roles/secretmanager.admin": [
-      "roles/secretmanager.secretAccessor"
-    ]
+    "roles/secretmanager.admin": []
   },
   "billing_roles": [
     "roles/billing.costsManager"

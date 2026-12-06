@@ -226,18 +226,3 @@ kubectl -n cloudflared rollout restart deployment/cloudflared
 
 The output `CLOUDFLARED_TUNNEL_TOKEN_SECRET_ID` gives the secret id for the guide.
 
-
-### 8.7 The GitHub settings App (`lodestar-github-app-id`, `lodestar-github-key`)
-
-Two empty containers in `envs/apps`, managed by OpenTofu with one secret-level `secretAccessor` grant each for the
-read-only planner (the identity of the plan and drift workflows). The values never go through OpenTofu.
-
-- `lodestar-github-app-id` holds the numeric ID of the read-only GitHub App.
-- `lodestar-github-key` holds the App's private key (the PEM file).
-
-Add each value as a version:
-
-```
-printf '%s' "${APP_ID}" | gcloud secrets versions add lodestar-github-app-id --project "${PROJECT_ID}" --data-file=-
-gcloud secrets versions add lodestar-github-key --project "${PROJECT_ID}" --data-file=/path/to/private-key.pem
-```

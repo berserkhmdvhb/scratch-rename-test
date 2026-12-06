@@ -81,8 +81,7 @@ IAM grant resource type to its admin role, and an unmapped type fails it.
 | `resourcemanager.projectIamAdmin` | `google_project_iam_member` | `container.clusterViewer` (the `deployer_cluster_role` default), `container.defaultNodeServiceAccount` and the four classic node roles (`logging.logWriter`, `monitoring.metricWriter`, `monitoring.viewer`, `stackdriver.resourceMetadata.writer`), `secretmanager.secretAccessor` | the same, plus `projects/${project_id}/roles/gkeDnsConnect` |
 | `iam.serviceAccountAdmin` | `google_service_account_iam_member` | `iam.workloadIdentityUser` | the same |
 | `cloudkms.admin` | `google_kms_crypto_key_iam_member` | `cloudkms.cryptoKeyEncrypterDecrypter` | the same |
-| `compute.networkAdmin`, `iam.workloadIdentityPoolAdmin` | none in the trees | empty: they grant nothing | empty |
-| `secretmanager.admin` | `google_secret_manager_secret_iam_member` | `secretmanager.secretAccessor` (the apps root, on the two GitHub App secrets) | empty |
+| `compute.networkAdmin`, `iam.workloadIdentityPoolAdmin`, `secretmanager.admin` | none in the trees | empty: they grant nothing | empty |
 
 **Not in any list:** `roles/artifactregistry.reader` (`gcp-registry`, off in apps). No applier role administers
 the registry, and Artifact Registry does not honour `modifiedGrantsByRole`.
@@ -97,8 +96,8 @@ the registry, and Artifact Registry does not honour `modifiedGrantsByRole`.
 **Limit:** each list has at most 10 roles. Google allows at most 10 values in `hasOnly()` ("Set limits on granting
 roles"), and the module validates this. The longest list today is prod's project-level list, with 8.
 
-**An empty allowed list.** Some bindings may grant nothing: `compute.networkAdmin` and
-`iam.workloadIdentityPoolAdmin` (and `secretmanager.admin` in the prod root); an empty list in `roles/<root>.json`. Google documents
+**An empty allowed list.** Three bindings may grant nothing: `compute.networkAdmin`,
+`iam.workloadIdentityPoolAdmin` and `secretmanager.admin` (an empty list in `roles/<root>.json`). Google documents
 `hasOnly()` only with a non-empty list of role names; it never says whether `hasOnly([])` is accepted:
 - "Set limits on granting roles" (<https://cloud.google.com/iam/docs/setting-limits-on-granting-roles>, "Write a
   condition expression to limit role granting"): "replace roles with a list of the roles that the principal is
