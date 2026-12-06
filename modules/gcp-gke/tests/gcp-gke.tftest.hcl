@@ -153,12 +153,12 @@ run "no_inline_pool_and_import_safe_lifecycle" {
   command = plan
 
   assert {
-    condition     = google_container_cluster.this.remove_default_node_pool == true && google_container_cluster.this.initial_node_count == 1
-    error_message = "default pool is created only to be removed"
+    condition     = google_container_cluster.this.remove_default_node_pool == null && google_container_cluster.this.initial_node_count == null
+    error_message = "no default-pool arguments are set"
   }
   assert {
-    condition     = one(google_container_cluster.this.node_config).service_account == "gke-nodes@your-project-id.iam.gserviceaccount.com"
-    error_message = "even the throwaway pool uses the node service account"
+    condition     = length(google_container_cluster.this.node_config) == 0
+    error_message = "the cluster has no node_config of its own"
   }
 }
 

@@ -495,6 +495,11 @@ Also cover drift detection, which runs as `tofu plan` on a schedule once credent
 **Executed (2026-11-28):** PR #13, squash-merged by the owner as 484e47a. Review plus 1 fix round; bats 130 ok and a
 full `make check` passed offline. CI: 5/5 green.
 
+### Task L4.10: Drop the deprecated default-pool arguments (added 2026-12-06)
+- [x] `modules/gcp-gke` no longer sets `remove_default_node_pool`, `initial_node_count` or the cluster `node_config`; the `ignore_changes` list is unchanged; tests and README follow; the runbook checks the channel version before the apply.
+- [ ] The PR's CI plan for `envs/apps` shows `No changes`.
+- [ ] The owner's next apply of `envs/apps` shows no change to the cluster.
+
 ## Phase 5: CI applies (added 2026-11-28, owner-approved design)
 
 > **For agentic workers:** use superpowers:subagent-driven-development (chosen by the owner) to implement this phase

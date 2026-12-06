@@ -5,8 +5,8 @@ resource "google_container_cluster" "this" {
   # checkov:skip=CKV_GCP_61:flow logs belong to the subnetwork (gcp-network); intranode visibility is not in the live cluster
   # checkov:skip=CKV_GCP_65:Google Groups for RBAC is not used
   # checkov:skip=CKV_GCP_66:Binary Authorization stays off until phase 11 (binary_authorization_mode)
-  # checkov:skip=CKV_GCP_68:Secure Boot is set on the node pool; the throwaway default pool is removed at once
-  # checkov:skip=CKV_GCP_69:GKE_METADATA is set on the node pool; the throwaway default pool is removed at once
+  # checkov:skip=CKV_GCP_68:Secure Boot is set on the node pool; the node pool is separate; the cluster has no default pool
+  # checkov:skip=CKV_GCP_69:GKE_METADATA is set on the node pool; the node pool is separate; the cluster has no default pool
   name     = var.cluster_name
   project  = var.project_id
   location = var.location
@@ -16,14 +16,9 @@ resource "google_container_cluster" "this" {
   network    = var.network
   subnetwork = var.subnetwork
 
-  # GKE needs a node pool at creation. A one-node default pool is created and removed at once; the real
-  # pool is google_container_node_pool.this. The node_config only keeps even that pool off the default
-  # compute account.
-  remove_default_node_pool = true
-  initial_node_count       = 1
-  node_config {
-    service_account = var.node_service_account
-  }
+  # No default pool is created: with no initial_node_count, node_config or node_pool, the cluster starts
+  # empty and the real pool is google_container_node_pool.this. This needs GKE 1.36.4-gke.1469000 or later
+  # at create time.
 
   deletion_protection   = var.deletion_protection
   datapath_provider     = "ADVANCED_DATAPATH"
@@ -106,9 +101,10 @@ resource "google_container_cluster" "this" {
   }
 
   lifecycle {
-    # The live cluster was made with gcloud and carries its default pool inline. node_pool and node_config
-    # are reported back from that pool (node_config forces replacement), and the two create-only
-    # arguments are not in the API at all. None of them may plan a change or a replacement on import.
+    # The live cluster was made with gcloud and carries its default pool inline, so its create-time
+    # attributes stay ignored: node_pool and node_config are reported back from that pool (node_config
+    # forces replacement), and the two create-only arguments are not in the API at all. None of them may
+    # plan a change or a replacement on import.
     ignore_changes = [node_pool, node_config, initial_node_count, remove_default_node_pool]
   }
 }
