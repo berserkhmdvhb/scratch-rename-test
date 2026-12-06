@@ -298,6 +298,18 @@ jobs:
           workload_identity_provider: ${{ secrets.GCP_CI_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_CI_SA }}
 
+      - name: Check that the github state exists
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: |
+          if ! gcloud storage ls "gs://${TF_STATE_BUCKET}/github/default.tfstate" >/dev/null 2>&1; then
+            msg="The github state does not exist yet. Run make github-init once, locally (the CI identity is read-only and cannot create it)."
+            echo "::error::${msg}"
+            echo "${msg}" >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          fi
+
       # The read-only App's ID and key come from Secret Manager (never from GitHub secrets). Every value and every line of
       # the key is masked before anything else runs.
       - name: Read the App credentials from Secret Manager

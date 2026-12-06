@@ -652,3 +652,17 @@ STUB
     [ "$(grep -c 'GITHUB_TOKEN:' <<<"$b")" -eq 1 ]
   done
 }
+
+@test "the github jobs check that the state exists, read-only, before reading the App secrets" {
+  prefix="$(sed -n '/variable "state_prefix"/,/^}/p' "$ROOT/github/variables.tf" | sed -n 's/.*default *= *"\(.*\)".*/\1/p')"
+  [ -n "$prefix" ]
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    [ "$(grep -n 'name: Check that the github state exists' <<<"$b" | cut -d: -f1)" -lt "$(grep -n 'name: Read the App credentials' <<<"$b" | cut -d: -f1)" ]
+    step="$(sed -n '/Check that the github state exists/,/Read the App credentials/p' <<<"$b")"
+    grep -qF "gcloud storage ls \"gs://\${TF_STATE_BUCKET}/${prefix}/default.tfstate\"" <<<"$step"
+    run ! grep -E 'storage (cp|rm|mv)|gsutil|buckets' <<<"$step"
+    grep -q 'Run make github-init once, locally' <<<"$step"
+    grep -q 'exit 1' <<<"$step"
+  done
+}

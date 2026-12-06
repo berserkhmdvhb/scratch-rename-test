@@ -39,6 +39,13 @@ are generated into the untracked `imports.local.tf` by `scripts/github-import-id
   and never printed. The plan is never printed or uploaded: the summary holds counts and addresses.
 - CI never applies this root. `apply.yml` ignores these paths and only reminds that the owner applies by hand.
 
+## First time
+
+1. Run `make github-init` once, locally, with the state inputs set and your own cloud login. It creates the root's
+   empty encrypted state; the CI identity is read-only and cannot. It is safe to repeat.
+2. The CI plan needs that state to exist: it fails with a clear message until then. Review the CI plan.
+3. Then `make github-apply`.
+
 ## Applying (owner)
 
 Applies are local and guarded: the same policy check CI runs on plans runs here, with every allowance off, and a hit

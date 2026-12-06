@@ -13,7 +13,7 @@ ROOTS := $(sort $(patsubst %/,%,$(dir $(shell find bootstrap modules envs github
 TF_DIRS := $(wildcard bootstrap modules envs github)
 NO_ROOTS = echo "no OpenTofu roots yet"
 
-.PHONY: help tools tools-dry-run fmt validate tflint checkov lint test shellcheck secrets actions github-apply check
+.PHONY: help tools tools-dry-run fmt validate tflint checkov lint test shellcheck secrets actions github-init github-apply check
 
 help:
 	@printf 'Available Makefile commands:\n'
@@ -30,6 +30,7 @@ help:
 	  shellcheck "shellcheck over scripts/*.sh" \
 	  secrets "gitleaks over the git history" \
 	  actions "actionlint and zizmor (offline) over .github/" \
+	  github-init "Owner only, once: create the github/ root's empty encrypted state (tofu init)" \
 	  github-apply "Owner only: guarded local apply of github/ (needs GITHUB_TOKEN)" \
 	  check "Run all the gates: fmt, validate, lint, test, shellcheck, secrets, actions"
 
@@ -96,6 +97,9 @@ secrets:
 actions:
 	@actionlint
 	@zizmor --offline --no-progress .github
+
+github-init:
+	@tofu -chdir=github init -input=false
 
 github-apply:
 	@scripts/github-apply.sh
