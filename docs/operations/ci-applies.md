@@ -432,7 +432,7 @@ tofu -chdir=envs/apps plan
 
 Expect: `Apply complete! Resources: 0 added, 0 changed, 0 destroyed, 10 forgotten.`, then `No changes.`
 
-Removed secrets: `TF_CI_GITHUB_REPOSITORY`, `TF_CI_GITHUB_REPO_ID`, `TF_CI_SUB_CLAIM_PREFIX`, `TF_PROD_CI_GITHUB_REPOSITORY`, `TF_PROD_CI_GITHUB_OWNER_ID`, `TF_PROD_CI_GITHUB_REPO_ID` and `TF_PROD_CI_SUB_CLAIM_PREFIX` are no longer read by any gate or root. The three `TF_CI_*` still mask the planner's addresses (`REDACT_CI_*` in the apps jobs) while `envs/apps` state holds them; delete them after rollout step 2b, once no state address holds the prefix (`gh secret delete <name> -R "${LODESTAR_REPO}"`).
+Removed secrets: `TF_CI_GITHUB_REPOSITORY`, `TF_CI_SUB_CLAIM_PREFIX`, `TF_PROD_CI_GITHUB_REPOSITORY`, `TF_PROD_CI_GITHUB_OWNER_ID`, `TF_PROD_CI_GITHUB_REPO_ID` and `TF_PROD_CI_SUB_CLAIM_PREFIX` are no longer read by any gate or root. The transition was removed and applied on 2026-12-06, so the masks for the old subjects are gone from the workflows; the owner deletes the five secrets as in [moving-repositories.md, section 10](moving-repositories.md#10-after-the-transition-is-removed). `TF_CI_GITHUB_REPO_ID` still masks the infra repository's ID (`REDACT_CI_GITHUB_REPO_ID` in the apps jobs).
 
 **2c. `bootstrap/`, the new parts.** The applier (its own pool `github-infra-apply`, the service account
 `tofu-applier`, and its conditioned grants) and the planner's provider condition extended to admit `apply.yml` on

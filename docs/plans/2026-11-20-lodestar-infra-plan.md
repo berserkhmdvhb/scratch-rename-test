@@ -463,7 +463,7 @@ Also cover drift detection, which runs as `tofu plan` on a schedule once credent
   - the `drift-<env>` environment variables;
   - production's in-cluster drift binding and its `can-i` check;
   - `DRIFT_ENABLED` only after the first deploy.
-- [ ] **Owner acceptance (`apps`):** the pre-check finds nothing (or the imports are done); the plan shows the 8 adds; apply; then "No changes"; the `drift-dev` and `drift-qa` variables are set.
+- [x] **Owner acceptance (`apps`):** the pre-check finds nothing (or the imports are done); the plan shows the 8 adds; apply; then "No changes"; the `drift-dev` and `drift-qa` variables are set. (applied with L5.9 steps 2a to 2c)
 
 **Executed (2026-11-27):**
 - Built in an isolated worktree.
@@ -1027,11 +1027,12 @@ in the step 6 check, the PR plan in the rename test, a weak `envs/prod` count as
 Each identity's owner ID is swapped only after its own repository has moved and passed its checks: the bootstrap roots
 after infra, and each service's identities (`envs/apps`, `envs/prod`) after that service's repository. L6.3 starts only
 when every repository whose identity lives here has moved.
-- [ ] The subject members, every `sub_claim_prefix` input and its secret, and `github_transfer_owner_id` removed. The
+- [x] The subject members, every `sub_claim_prefix` input and its secret, and `github_transfer_owner_id` removed. The
   import blocks keyed by subject are removed too (they are in state since L5.9 2a). So are the remaining
   `github_repository` inputs (`ci_github_repository`, `services[*].github_repository`) and the docs that still set or
   require `TF_GITHUB_REPOSITORY` (`docs/import-runbook.md`, `docs/ci-identity-runbook.md`, `docs/operations/opentofu.md`).
-- [ ] The owner's apply shows only destroys of subject members and in-place condition updates.
+- [x] The owner's apply shows only destroys of subject members and in-place condition updates.
+**Executed (2026-12-06):** PR #30 removed the transition (plus a fix: the production service list reads each repository's name from its ID). envs/apps: the owner dispatched apply.yml (root=apps, mode=apply, with allow_destroy, allow_privileged_iam and allow_identity_change); the plan was 0 to add, 3 to change, 5 to destroy, 0 to replace (the five subject members and three provider conditions), approved: Apply 0 added, 3 changed, 5 destroyed. bootstrap by hand: plan 0 to add, 2 to change, 3 to destroy (two planner members, one applier member, two provider conditions); Apply 0 added, 2 changed, 3 destroyed; verify plan without changes. A drift run on main afterwards succeeded with no drift. This change then removed the masking-only workflow entries; the owner deletes the five secrets.
 
 ### Task L6.4: The owner's rollout (owner-run)
 - [x] L6.1 and L6.2 merged after L5.9 2c, with `APPLY_ENABLED` as the owner left it. *Executed (2026-12-05):* PR #19

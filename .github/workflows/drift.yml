@@ -87,20 +87,14 @@ jobs:
           TF_VAR_budget_id: ${{ secrets.TF_BUDGET_ID }}
           TF_VAR_budget_display_name: ${{ secrets.TF_BUDGET_DISPLAY_NAME }}
           TF_VAR_github_owner_id: ${{ secrets.TF_GITHUB_OWNER_ID }}
-          # Masking only (REDACT_TRANSFER_OWNER_ID, REDACT_GITHUB_REPOSITORY, REDACT_SUB_CLAIM_PREFIX): remove after the owner's L6.3 apply.
-          REDACT_TRANSFER_OWNER_ID: ${{ secrets.TF_GITHUB_TRANSFER_OWNER_ID }}
-          REDACT_GITHUB_REPOSITORY: ${{ secrets.TF_GITHUB_REPOSITORY }}
           TF_VAR_github_repo_id: ${{ secrets.TF_GITHUB_REPO_ID }}
-          REDACT_SUB_CLAIM_PREFIX: ${{ secrets.TF_SUB_CLAIM_PREFIX }}
           TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
           TF_VAR_state_kms_key_id: ${{ secrets.TF_STATE_KMS_KEY_ID }}
           TF_VAR_region: ${{ vars.TF_REGION }}
           TF_VAR_zone: ${{ vars.TF_ZONE }}
           REDACT_WIF_PROVIDER: ${{ secrets.GCP_CI_WIF_PROVIDER }}
           REDACT_SA: ${{ secrets.GCP_CI_SA }}
-          REDACT_CI_SUB_CLAIM_PREFIX: ${{ secrets.TF_CI_SUB_CLAIM_PREFIX }}
           REDACT_CI_GITHUB_REPO_ID: ${{ secrets.TF_CI_GITHUB_REPO_ID }}
-          REDACT_CI_GITHUB_REPOSITORY: ${{ secrets.TF_CI_GITHUB_REPOSITORY }}
         run: |
           scripts/ci-plan.sh "${RUNNER_TEMP}/summary.md"
           {
