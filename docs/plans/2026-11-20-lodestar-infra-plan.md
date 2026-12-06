@@ -497,8 +497,10 @@ full `make check` passed offline. CI: 5/5 green.
 
 ### Task L4.10: Drop the deprecated default-pool arguments (added 2026-12-06)
 - [x] `modules/gcp-gke` no longer sets `remove_default_node_pool`, `initial_node_count` or the cluster `node_config`; the `ignore_changes` list is unchanged; tests and README follow; the runbook checks the channel version before the apply.
-- [ ] The PR's CI plan for `envs/apps` shows `No changes`.
-- [ ] The owner's next apply of `envs/apps` shows no change to the cluster.
+- [x] The PR's CI plan for `envs/apps` shows `No changes`.
+- [x] The owner's next apply of `envs/apps` shows no change to the cluster.
+
+**Executed (2026-12-06):** PR #31 merged (squash) after every check passed, including the `envs/apps` and `envs/prod` plans. The push run on `main` that followed planned `envs/apps` with no changes: the plan-digest and upload steps were skipped and the apply job did not run, so there was nothing for the owner to approve and the cluster was not touched.
 
 ## Phase 5: CI applies (added 2026-11-28, owner-approved design)
 
