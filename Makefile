@@ -8,9 +8,9 @@ export TFLINT_PLUGIN_DIR := $(CURDIR)/.tools/tflint-plugins
 export TF_PLUGIN_CACHE_DIR := $(CURDIR)/.tools/tf-plugin-cache
 export PRE_COMMIT_HOME := $(CURDIR)/.tools/pre-commit
 
-# OpenTofu roots: every directory holding *.tf under bootstrap/, modules/ and envs/.
-ROOTS := $(sort $(patsubst %/,%,$(dir $(shell find bootstrap modules envs -name '*.tf' -not -path '*/.terraform/*' 2>/dev/null))))
-TF_DIRS := $(wildcard bootstrap modules envs)
+# OpenTofu roots: every directory holding *.tf under bootstrap/, modules/, envs/ and github/.
+ROOTS := $(sort $(patsubst %/,%,$(dir $(shell find bootstrap modules envs github -name '*.tf' -not -path '*/.terraform/*' 2>/dev/null))))
+TF_DIRS := $(wildcard bootstrap modules envs github)
 NO_ROOTS = echo "no OpenTofu roots yet"
 
 .PHONY: help tools tools-dry-run fmt validate tflint checkov lint test shellcheck secrets actions check
