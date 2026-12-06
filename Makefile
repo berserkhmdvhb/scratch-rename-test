@@ -1,4 +1,4 @@
-# Quality gates. Nothing here applies anything: init is always -backend=false, tests use mocks.
+# Quality gates. Nothing here applies anything except the owner-only github-apply: init is always -backend=false, tests use mocks.
 # Tools live in ./.tools (make tools); every tool home stays under ./.tools.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -13,7 +13,7 @@ ROOTS := $(sort $(patsubst %/,%,$(dir $(shell find bootstrap modules envs github
 TF_DIRS := $(wildcard bootstrap modules envs github)
 NO_ROOTS = echo "no OpenTofu roots yet"
 
-.PHONY: help tools tools-dry-run fmt validate tflint checkov lint test shellcheck secrets actions check
+.PHONY: help tools tools-dry-run fmt validate tflint checkov lint test shellcheck secrets actions github-apply check
 
 help:
 	@printf 'Available Makefile commands:\n'
@@ -30,6 +30,7 @@ help:
 	  shellcheck "shellcheck over scripts/*.sh" \
 	  secrets "gitleaks over the git history" \
 	  actions "actionlint and zizmor (offline) over .github/" \
+	  github-apply "Owner only: guarded local apply of github/ (needs GITHUB_TOKEN)" \
 	  check "Run all the gates: fmt, validate, lint, test, shellcheck, secrets, actions"
 
 tools:
@@ -95,5 +96,8 @@ secrets:
 actions:
 	@actionlint
 	@zizmor --offline --no-progress .github
+
+github-apply:
+	@scripts/github-apply.sh
 
 check: fmt validate lint test shellcheck secrets actions

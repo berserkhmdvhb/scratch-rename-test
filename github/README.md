@@ -38,3 +38,15 @@ are generated into the untracked `imports.local.tf` by `scripts/github-import-id
 - The owner's user ID, the release App's ID and every numeric ID are read at run time, masked before they are exported,
   and never printed. The plan is never printed or uploaded: the summary holds counts and addresses.
 - CI never applies this root. `apply.yml` ignores these paths and only reminds that the owner applies by hand.
+
+## Applying (owner)
+
+Applies are local and guarded: the same policy check CI runs on plans runs here, with every allowance off, and a hit
+stops before anything is applied.
+
+1. Export a short-lived, org-scoped write token: `export GITHUB_TOKEN="$(gh auth token)"` (or a token you minted for
+   this apply). Also set the state inputs (`TF_VAR_state_bucket`, `TF_VAR_state_kms_key_id`) and log in to the cloud.
+2. Run `make github-apply`. It derives the private inputs (never printed), generates the import blocks, plans, prints
+   the counts and the policy result, and asks `Type apply to apply this plan:`. Only `apply` applies the saved plan;
+   anything else exits without applying.
+3. Delete the token afterwards: `unset GITHUB_TOKEN` (and revoke it if you minted one).
