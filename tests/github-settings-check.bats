@@ -1,0 +1,143 @@
+#!/usr/bin/env bats
+# scripts/github-settings-check.sh against a stub gh on PATH: canned JSON per endpoint, nothing reaches GitHub.
+# The stub answers `gh api <path>` from $D/api/<path with / ? = replaced by _>; a file named <that>.403 answers 403.
+
+setup() {
+  ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  D="$BATS_TEST_TMPDIR"
+  A="$D/api"
+  mkdir -p "$A" "$D/bin"
+  cat > "$D/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == api ]] || exit 2
+shift
+path=""
+while (($#)); do
+  case "$1" in -H) shift ;; -*) ;; *) path="$1" ;; esac
+  shift
+done
+path="${path%%\?*}"
+key="${path//[\/?=]/_}"
+if [[ -e "$A/$key.403" ]]; then echo "gh: HTTP 403" >&2; exit 1; fi
+if [[ -e "$A/$key" ]]; then cat "$A/$key"; exit 0; fi
+echo "gh: HTTP 404 $path" >&2
+exit 1
+STUB
+  chmod +x "$D/bin/gh"
+  export A
+
+  put orgs_o '{"two_factor_requirement_enabled":true,"default_repository_permission":"none","members_can_change_repo_visibility":false,"members_can_delete_repositories":false}'
+  put orgs_o_actions_permissions_workflow '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
+  put orgs_o_actions_permissions '{"allowed_actions":"selected","sha_pinning_required":true}'
+  put orgs_o_repos '[{"name":"infra","visibility":"public"},{"name":"fullstack_template","visibility":"public"},{"name":"o.github.io","visibility":"public","has_pages":true},{"name":"demo-repository","visibility":"public"},{"name":"deploy","visibility":"private"}]'
+  put orgs_o_code-security_configurations '[{"id":7,"name":"lodestar baseline","enforcement":"enforced"},{"id":8,"name":"other","enforcement":"unenforced"}]'
+  put orgs_o_code-security_configurations_7_repositories '[{"status":"attached","repository":{"name":"infra"}},{"status":"attached","repository":{"name":"fullstack_template"}},{"status":"enforced","repository":{"name":"o.github.io"}}]'
+  put orgs_o_code-security_configurations_defaults '[{"default_for_new_repos":"public","configuration":{"name":"lodestar baseline"}}]'
+  put repos_o_o.github.io_pages '{"build_type":"workflow"}'
+  local r
+  for r in infra fullstack_template o.github.io demo-repository; do
+    put "repos_o_${r}_contents_.github_workflows" '[{"name":"ci.yml","type":"file"},{"name":"pr-title.yaml","type":"file"}]'
+    put "repos_o_${r}_contents_.github_workflows_ci.yml" $'name: CI\njobs:\n  ok:\n    name: CI OK\n    steps:\n      - name: not a job\n'
+    put "repos_o_${r}_contents_.github_workflows_pr-title.yaml" $'jobs:\n  title:\n    name: "PR title (Conventional Commits)"\n'
+    put "repos_o_${r}_rulesets" '[]'
+    put "repos_o_${r}_environments" '{"environments":[]}'
+  done
+  local checks='{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"CI OK"},{"context":"PR title (Conventional Commits)"}]}}'
+  for r in infra fullstack_template o.github.io; do
+    put "repos_o_${r}_rulesets" '[{"id":1,"name":"main"}]'
+    put "repos_o_${r}_rulesets_1" "{\"name\":\"main\",\"bypass_actors\":[],\"rules\":[$checks]}"
+  done
+  put repos_o_fullstack_template_rulesets '[{"id":1,"name":"main"},{"id":2,"name":"release-tags"}]'
+  put repos_o_fullstack_template_rulesets_2 '{"name":"release-tags","bypass_actors":[{"actor_id":424242,"actor_type":"Integration"}],"rules":[]}'
+  put repos_o_fullstack_template_actions_variables_RELEASE_APP_ID '{"name":"RELEASE_APP_ID","value":"424242"}'
+  put repos_o_infra_environments '{"environments":[{"name":"infra-apply-apps","protection_rules":[{"type":"required_reviewers","reviewers":[{"type":"User"}]}]},{"name":"infra-apply-prod","protection_rules":[{"type":"required_reviewers","reviewers":[{"type":"User"}]}]}]}'
+  put repos_o_fullstack_template_environments '{"environments":[{"name":"dev","protection_rules":[]},{"name":"production","protection_rules":[{"type":"wait_timer"},{"type":"required_reviewers","reviewers":[{"type":"User"}]}]}]}'
+  put repos_o_fullstack_template_actions_variables '{"variables":[{"name":"DEPLOY_ENABLED"},{"name":"DEPLOY_ENVS"},{"name":"GCP_PROJECT_ID"},{"name":"GKE_CLUSTER"},{"name":"GKE_LOCATION"},{"name":"RELEASE_APP_ID"},{"name":"SERVICE_NAME"}]}'
+  local e
+  for e in dev qa; do
+    put "repos_o_fullstack_template_environments_${e}_variables" '{"variables":[{"name":"EDGE_API_HOST"},{"name":"EDGE_MODE"},{"name":"SECRET_STORE_NAME"},{"name":"TRUST_CF_CONNECTING_IP"}]}'
+  done
+}
+
+put() { printf '%s\n' "$2" > "$A/$1"; }
+
+run_check() { PATH="$D/bin:$PATH" run "$ROOT/scripts/github-settings-check.sh" o; }
+
+@test "all good: exit 0, only OK lines, no run of six digits" {
+  run_check
+  [ "$status" -eq 0 ]
+  ! grep -qv -e '^OK ' -e '^SKIP ' <<<"$output"
+  grep -q '^OK ' <<<"$output"
+  ! grep -qE '[0-9]{6,}' <<<"$output"
+}
+
+@test "2FA off fails and names the setting" {
+  put orgs_o '{"two_factor_requirement_enabled":false,"default_repository_permission":"none","members_can_change_repo_visibility":false,"members_can_delete_repositories":false}'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL .*two_factor_requirement_enabled' <<<"$output"
+}
+
+@test "a required context no workflow reports fails with repository and context" {
+  put repos_o_infra_rulesets_1 '{"name":"main","bypass_actors":[],"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Ghost job"}]}}]}'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL .*infra.*Ghost job' <<<"$output"
+}
+
+@test "release-tags bypass that is not the release App fails, without printing IDs" {
+  put repos_o_fullstack_template_rulesets_2 '{"name":"release-tags","bypass_actors":[{"actor_id":555555,"actor_type":"Integration"}],"rules":[]}'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL .*release-tags' <<<"$output"
+  ! grep -qE '[0-9]{6,}' <<<"$output"
+}
+
+@test "production without a required reviewer fails" {
+  put repos_o_fullstack_template_environments '{"environments":[{"name":"production","protection_rules":[{"type":"wait_timer"}]}]}'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL .*production' <<<"$output"
+}
+
+@test "a missing variable name fails and names it" {
+  put repos_o_fullstack_template_environments_qa_variables '{"variables":[{"name":"EDGE_MODE"}]}'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL .*qa.*EDGE_API_HOST' <<<"$output"
+}
+
+@test "Pages in legacy mode fails" {
+  put repos_o_o.github.io_pages '{"build_type":"legacy"}'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL .*o.github.io' <<<"$output"
+}
+
+@test "baseline not attached to a public repository fails, demo-repository excepted" {
+  put orgs_o_code-security_configurations_7_repositories '[{"status":"attached","repository":{"name":"infra"}},{"status":"attached","repository":{"name":"o.github.io"}}]'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL .*fullstack_template' <<<"$output"
+  ! grep -q 'demo-repository' <<<"$output"
+}
+
+@test "org Actions policy answering 403 is a SKIP, not a failure" {
+  : > "$A/orgs_o_actions_permissions.403"
+  run_check
+  [ "$status" -eq 0 ]
+  grep -q '^SKIP .*needs admin:org' <<<"$output"
+}
+
+@test "a 403 elsewhere is a failure" {
+  : > "$A/orgs_o.403"
+  run_check
+  [ "$status" -eq 1 ]
+}
+
+@test "org workflow token permissions answering 403 is a SKIP" {
+  : > "$A/orgs_o_actions_permissions_workflow.403"
+  run_check
+  [ "$status" -eq 0 ]
+  grep -q '^SKIP org-workflow-token' <<<"$output"
+}
