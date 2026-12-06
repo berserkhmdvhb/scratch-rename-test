@@ -326,6 +326,7 @@ jobs:
         id: plan
         if: steps.cfg.outputs.configured == 'true' && steps.paths.outputs.run == 'true'
         env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
           TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
           TF_VAR_state_kms_key_id: ${{ secrets.TF_STATE_KMS_KEY_ID }}
           CI_PLAN_DIR: github

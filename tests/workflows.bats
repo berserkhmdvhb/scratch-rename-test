@@ -641,3 +641,14 @@ STUB
     grep -q 'steps.app-secrets.outputs.app-id' <<<"$b"
   done
 }
+
+@test "only the github Plan step gets GITHUB_TOKEN, from the App token" {
+  for spec in plan.yml:plan-github drift.yml:drift-github; do
+    b="$(job "${spec%%:*}" "${spec##*:}")"
+    step="$(awk '/^      - name: /{on=0} /^      - name: Plan \(summary only\)/{on=1} on' <<<"$b")"
+    grep -q 'CI_PLAN_DIR: github' <<<"$step"
+    grep -q 'scripts/ci-plan.sh' <<<"$step"
+    grep -qx '          GITHUB_TOKEN: ${{ steps.app.outputs.token }}' <<<"$step"
+    [ "$(grep -c 'GITHUB_TOKEN:' <<<"$b")" -eq 1 ]
+  done
+}
