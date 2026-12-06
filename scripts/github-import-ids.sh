@@ -26,6 +26,6 @@ gh() { env -u GH_REPO gh "$@"; }
       gh api "repos/$org/$repo/environments/$env/deployment-branch-policies" | jq -r --arg r "$repo" --arg e "$env" \
         '.branch_policies[] | "import {\n  to = module.repository[\($r | @json)].github_repository_environment_deployment_policy.this[\("\($e)/\(.type)/\(.name)" | @json)]\n  id = \"\($r):\($e):\(.id)\"\n}\n"'
     done < <(gh api "repos/$org/$repo/environments" --jq '.environments[]?.name')
-  done < <(gh api "orgs/$org/repos" --paginate --jq '.[] | select(.name != "demo-repository") | .name')
+  done < <(gh api "orgs/$org/repos" --paginate --jq '.[].name')
 } >"$out"
 echo "wrote $(grep -c '^import' "$out") import blocks"

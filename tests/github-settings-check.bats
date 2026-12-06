@@ -33,13 +33,13 @@ STUB
   put orgs_o '{"two_factor_requirement_enabled":true,"default_repository_permission":"none","members_can_change_repo_visibility":false,"members_can_delete_repositories":false}'
   put orgs_o_actions_permissions_workflow '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
   put orgs_o_actions_permissions '{"allowed_actions":"selected","sha_pinning_required":true}'
-  put orgs_o_repos '[{"name":"infra","visibility":"public"},{"name":"fullstack_template","visibility":"public"},{"name":"o.github.io","visibility":"public","has_pages":true},{"name":"demo-repository","visibility":"public"},{"name":"deploy","visibility":"private"}]'
+  put orgs_o_repos '[{"name":"infra","visibility":"public"},{"name":"fullstack_template","visibility":"public"},{"name":"o.github.io","visibility":"public","has_pages":true},{"name":"deploy","visibility":"private"}]'
   put orgs_o_code-security_configurations '[{"id":7,"name":"lodestar baseline","enforcement":"enforced"},{"id":8,"name":"other","enforcement":"unenforced"}]'
   put orgs_o_code-security_configurations_7_repositories '[{"status":"attached","repository":{"name":"infra"}},{"status":"attached","repository":{"name":"fullstack_template"}},{"status":"enforced","repository":{"name":"o.github.io"}}]'
   put orgs_o_code-security_configurations_defaults '[{"default_for_new_repos":"public","configuration":{"name":"lodestar baseline"}}]'
   put repos_o_o.github.io_pages '{"build_type":"workflow"}'
   local r
-  for r in infra fullstack_template o.github.io demo-repository; do
+  for r in infra fullstack_template o.github.io; do
     put "repos_o_${r}_contents_.github_workflows" '[{"name":"ci.yml","type":"file"},{"name":"pr-title.yaml","type":"file"}]'
     put "repos_o_${r}_contents_.github_workflows_ci.yml" $'name: CI\njobs:\n  ok:\n    name: CI OK\n    steps:\n      - name: not a job\n'
     put "repos_o_${r}_contents_.github_workflows_pr-title.yaml" $'jobs:\n  title:\n    name: "PR title (Conventional Commits)"\n'
@@ -118,12 +118,11 @@ run_check() { PATH="$D/bin:$PATH" run "$ROOT/scripts/github-settings-check.sh" o
   grep -q '^FAIL .*o.github.io' <<<"$output"
 }
 
-@test "baseline not attached to a public repository fails, demo-repository excepted" {
+@test "baseline not attached to a public repository fails" {
   put orgs_o_code-security_configurations_7_repositories '[{"status":"attached","repository":{"name":"infra"}},{"status":"attached","repository":{"name":"o.github.io"}}]'
   run_check
   [ "$status" -eq 1 ]
   grep -q '^FAIL .*fullstack_template' <<<"$output"
-  ! grep -q 'demo-repository' <<<"$output"
 }
 
 @test "org Actions policy answering 403 is a SKIP, not a failure" {

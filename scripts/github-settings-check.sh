@@ -13,7 +13,6 @@ org="${1:-lodestar-platform}"
 # --- What must exist (names only; values are never read) -------------------------------------------------------
 TEMPLATE=fullstack_template
 BASELINE="lodestar baseline"
-BASELINE_EXCEPTION=demo-repository
 REPO_VARS=(DEPLOY_ENABLED DEPLOY_ENVS GCP_PROJECT_ID GKE_CLUSTER GKE_LOCATION RELEASE_APP_ID SERVICE_NAME)
 ENV_VARS=(EDGE_API_HOST EDGE_MODE SECRET_STORE_NAME TRUST_CF_CONNECTING_IP)
 ENV_VAR_ENVIRONMENTS=(dev qa)
@@ -101,7 +100,6 @@ check_code_security() {
     local attached
     attached="$(jq -r '.[] | select(.status == "attached" or .status == "enforced") | .repository.name' <<<"$RESP")"
     while read -r r; do
-      [[ "$r" == "$BASELINE_EXCEPTION" ]] && continue
       grep -qxF -- "$r" <<<"$attached" || p+=("'$BASELINE' is not attached to $r")
     done < <(public_repos)
   else
