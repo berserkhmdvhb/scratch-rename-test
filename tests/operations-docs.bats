@@ -70,6 +70,7 @@ oldblocks() {
     -e 's/set_secret TF_SUB_CLAIM_PREFIX sub_claim_prefix\f//' \
     -e 's/set_secret TF_CI_GITHUB_REPOSITORY ci_github_repository\f//' \
     -e 's/set_secret TF_CI_SUB_CLAIM_PREFIX ci_sub_claim_prefix\f//' \
+    -e 's/set_secret TF_CI_GITHUB_REPO_ID ci_github_repo_id\f//' \
     -e 's/github_repository   = "${GH_REPO}"\f//' \
     -e 's/sub_claim_prefix    = "${SUB_PREFIX}"\f//' \
     -e "s/export LODESTAR_SUB_PREFIX=[^[:cntrl:]]*\f//" \
