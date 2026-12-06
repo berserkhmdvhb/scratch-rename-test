@@ -27,7 +27,8 @@ tofu -chdir="$root/github" init -no-color -input=false >/dev/null
 tofu -chdir="$root/github" plan -no-color -input=false -out="$work/plan" >/dev/null
 tofu -chdir="$root/github" show -no-color -json "$work/plan" >"$work/plan.json"
 
-# Counts and one line per change: addresses, actions and the names of changed attributes, never a value.
+# Counts and one line per change: addresses, actions and the dotted paths of changed attributes (at most 8), or a note
+# that only sensitivity markers differ; never a value.
 jq -r '
   def imp: .change.importing != null;
   def act: .change.actions;
@@ -39,8 +40,15 @@ jq -r '
         elif . == ["delete", "create"] or . == ["create", "delete"] then "replace" else "" end) as $a
     | (if imp then (if $a == "" then "import" else "import+\($a)" end) else $a end) as $label
     | ((.change.before // {}) as $b | (.change.after // {}) as $f | (.change.after_unknown // {}) as $u
-        | ([($b | keys[]), ($f | keys[])] | unique | map(select($b[.] != $f[.])) + [$u | to_entries[] | select(.value == true) | .key] | unique)) as $k
-    | "\($label) \(.address)" + (if ($label | endswith("update")) and ($k | length) > 0 then " (changed: \($k | join(", ")))" else "" end))
+        | def leaves: [path(.. | select((type != "object" and type != "array") or length == 0))];
+          ((($b | leaves) + ($f | leaves)) | unique | map(select(. as $p | ($b | getpath($p)) != ($f | getpath($p))))) as $d
+        | ($d | map(map(tostring) | join(".")))
+          + [$u | to_entries[] | select(.value == true) | .key] | unique) as $k
+    | (.change.before_sensitive != .change.after_sensitive) as $sens
+    | "\($label) \(.address)" + (if ($label | endswith("update")) then
+        (if ($k | length) > 0 then " (changed: \($k[:8] | join(", "))" + (if ($k | length) > 8 then ", +\($k | length - 8) more" else "" end) + ")"
+         elif $sens then " (sensitivity only: same values)" else "" end)
+      else "" end))
 ' "$work/plan.json"
 
 if [[ "${GITHUB_APPLY_SHOW_FULL:-}" == 1 ]]; then

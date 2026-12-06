@@ -116,3 +116,20 @@ JSON
   grep -qx 'The full plan below holds IDs; keep it on this screen and do not paste it anywhere.' <<<"$out"
   grep -q 'STUB FULL PLAN' <<<"$out"
 }
+
+@test "nested paths, sensitivity-only updates and a cap of eight paths, never a value" {
+  cat > "$PLAN_JSON" <<'JSON'
+{"format_version":"1.2","resource_changes":[
+ {"address":"n.nested","change":{"actions":["update"],"before":{"rules":[{"pr":[{"count":1,"keep":7}]}],"name":"a"},"after":{"rules":[{"pr":[{"count":2777777,"keep":7}]}],"name":"a"}}},
+ {"address":"s.sens","change":{"actions":["update"],"importing":{"id":"y"},"before":{"reviewers":[{"id":5}]},"after":{"reviewers":[{"id":5}]},"before_sensitive":{"reviewers":false},"after_sensitive":{"reviewers":[{}]}}},
+ {"address":"m.many","change":{"actions":["update"],"before":{"a":1,"b":1,"c":1,"d":1,"e":1,"f":1,"g":1,"h":1,"i":1,"j":1},"after":{"a":3888888,"b":2,"c":2,"d":2,"e":2,"f":2,"g":2,"h":2,"i":2,"j":2}}},
+ {"address":"p.provider","change":{"actions":["update"],"before":{"name":"x"},"after":{"name":"x","archive_on_destroy":true}}}]}
+JSON
+  run_apply no
+  out="$output"
+  grep -qx 'update n.nested (changed: rules.0.pr.0.count)' <<<"$out"
+  grep -qx 'import+update s.sens (sensitivity only: same values)' <<<"$out"
+  grep -qx 'update m.many (changed: a, b, c, d, e, f, g, h, +2 more)' <<<"$out"
+  grep -qx 'update p.provider (changed: archive_on_destroy)' <<<"$out"
+  run ! grep -E '2777777|3888888' <<<"$out"
+}

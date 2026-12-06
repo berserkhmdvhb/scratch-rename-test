@@ -58,4 +58,7 @@ stops before anything is applied.
    `import+update`, with the names of the changed attributes, never a value) and the policy result, and asks `Type apply to apply this plan:`. Only `apply` applies the saved plan;
    anything else exits without applying. With `GITHUB_APPLY_SHOW_FULL=1` it also prints the full plan before the
    prompt; that view holds IDs, so keep it on your screen.
+   The first apply lists `import+update ... (sensitivity only: same values)` for the environments and the
+   release-tags ruleset, and provider-only attributes (such as `archive_on_destroy`) on the repositories. Neither
+   changes anything in GitHub.
 3. Delete the token afterwards: `unset GITHUB_TOKEN` (and revoke it if you minted one).
