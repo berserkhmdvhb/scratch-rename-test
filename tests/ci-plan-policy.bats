@@ -62,6 +62,11 @@ plan() {
   hit github-delete ALLOW_GITHUB_DESTROY '- github-destroy: github_repository.r (delete)'
 }
 
+@test "github-destroy: a delete of a repository's Actions permissions" {
+  hit github-actions-permissions-delete ALLOW_GITHUB_DESTROY \
+    '- github-destroy: module.repository["infra"].github_actions_repository_permissions.this[0] (delete)'
+}
+
 @test "github-destroy: a replace of a ruleset" {
   hit github-replace ALLOW_GITHUB_DESTROY '- github-destroy: github_repository_ruleset.main (delete, create)'
 }

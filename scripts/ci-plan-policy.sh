@@ -10,7 +10,7 @@
 # Guards:
 #   destroy              any delete, including the delete half of a replace;
 #   github-destroy      any delete (a replace included) of a github_repository, github_repository_ruleset or
-#                        github_repository_environment; it replaces the destroy hit for those types and only
+#                        github_repository_environment or github_actions_repository_permissions; it replaces the destroy hit for those types and only
 #                        ALLOW_GITHUB_DESTROY allows it (ALLOW_DESTROY does not);
 #   deletion-protection  deletion_protection going from true to false or to unknown;
 #   privileged-iam       an IAM member, binding or policy (any scope) created, changed or deleted with a role in
@@ -68,7 +68,8 @@ hits="$(jq -sr --rawfile roles "$here/ci-privileged-roles.txt" "$SAFE_ADDR_JQ"'
       "google_iam_folders_policy_binding", "google_iam_organizations_policy_binding"
     ] as $types
   | ["google_iam_workload_identity_pool", "google_iam_workload_identity_pool_provider"] as $idtypes
-  | ["github_repository", "github_repository_ruleset", "github_repository_environment"] as $ghtypes
+  | ["github_repository", "github_repository_ruleset", "github_repository_environment",
+      "github_actions_repository_permissions"] as $ghtypes
   | (.resource_changes // [])[]
   | select(.change.actions | . != ["no-op"] and . != ["read"])
   | .address as $addr | .type as $t | (.change.actions | join(", ")) as $a
