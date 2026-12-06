@@ -100,6 +100,17 @@ gcloud storage buckets describe "gs://${BUCKET}" --project "${PROJECT_ID}" \
 Expect `versioning.enabled: true`, uniform access enabled, `public_access_prevention: enforced` and
 no `retention_policy`. An object under `bootstrap/` in the bucket should not be readable as plain text.
 
+## The GitHub App secrets
+
+`github-app.tf` creates two empty Secret Manager containers, each readable only by the read-only planner (the
+identity of the plan and drift workflows):
+
+- `lodestar-github-app-id` holds the numeric ID of the read-only GitHub App.
+- `lodestar-github-key` holds the App's private key.
+
+Apply `bootstrap` locally as usual. Then add each version by hand with
+`gcloud secrets versions add <name> --data-file=-`; the values never go through OpenTofu.
+
 ## Tests
 
 `tests/state-moves.bats` (repository root) checks that every pre-refactor address is still here or has a `moved` block.

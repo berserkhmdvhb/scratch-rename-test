@@ -592,7 +592,6 @@ set_secret TF_BUDGET_ID budget_id
 set_secret TF_BUDGET_DISPLAY_NAME budget_display_name
 set_secret TF_GITHUB_OWNER_ID github_owner_id
 set_secret TF_GITHUB_REPO_ID github_repo_id
-set_secret TF_CI_GITHUB_REPO_ID ci_github_repo_id
 set_secret TF_STATE_BUCKET state_bucket
 set_secret TF_STATE_KMS_KEY_ID state_kms_key_id
 gh variable set TF_REGION --body "${REGION}" --repo "${LODESTAR_REPO}"
