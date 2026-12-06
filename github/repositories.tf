@@ -20,6 +20,9 @@ locals {
     "googleapis/release-please-action@*", "ossf/scorecard-action@*",
   ]
 
+  # The merge settings of every repository, shared with scripts/github-settings-check.sh. `<org>` stands for the organization name.
+  merge_settings = { for k, v in jsondecode(file("${path.module}/merge-settings.json")) : replace(k, "<org>", var.org) => v }
+
   secure = { secret_scanning = true, push_protection = true }
 
   repositories = {
@@ -37,17 +40,10 @@ locals {
     }
 
     infra = {
-      visibility                  = "public"
-      has_wiki                    = true
-      allow_auto_merge            = true
-      allow_merge_commit          = false
-      allow_rebase_merge          = false
-      allow_update_branch         = true
-      delete_branch_on_merge      = true
-      squash_merge_commit_title   = "PR_TITLE"
-      squash_merge_commit_message = "PR_BODY"
-      security                    = local.secure
-      allowed_action_patterns     = local.action_patterns
+      visibility              = "public"
+      has_wiki                = true
+      security                = local.secure
+      allowed_action_patterns = local.action_patterns
       rulesets = {
         main = {
           target  = "branch"
@@ -66,19 +62,13 @@ locals {
     }
 
     fullstack_template = {
-      visibility                  = "public"
-      homepage                    = "https://${var.org}.github.io/fullstack_template/"
-      has_wiki                    = true
-      is_template                 = true
-      allow_auto_merge            = true
-      allow_merge_commit          = false
-      allow_rebase_merge          = false
-      allow_update_branch         = true
-      squash_merge_commit_title   = "PR_TITLE"
-      squash_merge_commit_message = "PR_BODY"
-      security                    = local.secure
-      allowed_action_patterns     = local.action_patterns
-      sha_pinning_required        = true
+      visibility              = "public"
+      homepage                = "https://${var.org}.github.io/fullstack_template/"
+      has_wiki                = true
+      is_template             = true
+      security                = local.secure
+      allowed_action_patterns = local.action_patterns
+      sha_pinning_required    = true
       rulesets = {
         main = {
           target  = "branch"
@@ -119,9 +109,6 @@ locals {
       visibility              = "public"
       description             = "Documentation for the Lodestar platform"
       homepage                = "https://${local.pages_repo}"
-      allow_merge_commit      = false
-      allow_rebase_merge      = false
-      delete_branch_on_merge  = true
       pages_build_type        = "workflow"
       security                = local.secure
       allowed_action_patterns = local.action_patterns
@@ -145,6 +132,6 @@ module "repository" {
   for_each = local.repositories
 
   name          = each.key
-  repository    = each.value
+  repository    = merge(each.value, local.merge_settings[each.key])
   owner_user_id = local.owner_user_id
 }

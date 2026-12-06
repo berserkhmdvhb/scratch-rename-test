@@ -13,7 +13,7 @@ setup() {
 shift
 path=""
 while (($#)); do
-  case "$1" in -H) shift ;; -*) ;; *) path="$1" ;; esac
+  case "$1" in -H|-f|-F) shift ;; -*) ;; *) path="$1" ;; esac
   shift
 done
 path="${path%%\?*}"
@@ -25,6 +25,10 @@ exit 1
 STUB
   chmod +x "$D/bin/gh"
   export A
+  # One repository in the merge settings; the stub answers graphql the same for every repository.
+  printf '%s\n' '{"infra":{"allow_auto_merge":true,"allow_merge_commit":false,"allow_rebase_merge":false,"allow_squash_merge":true,"allow_update_branch":true,"delete_branch_on_merge":true,"merge_commit_title":"MERGE_MESSAGE","merge_commit_message":"PR_TITLE","squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY"}}' > "$D/merge-settings.json"
+  export MERGE_SETTINGS="$D/merge-settings.json"
+  put graphql '{"data":{"repository":{"autoMergeAllowed":true,"mergeCommitAllowed":false,"rebaseMergeAllowed":false,"squashMergeAllowed":true,"allowUpdateBranch":true,"deleteBranchOnMerge":true,"mergeCommitTitle":"MERGE_MESSAGE","mergeCommitMessage":"PR_TITLE","squashMergeCommitTitle":"PR_TITLE","squashMergeCommitMessage":"PR_BODY"}}}'
 
   put orgs_o '{"two_factor_requirement_enabled":true,"default_repository_permission":"none","members_can_change_repo_visibility":false,"members_can_delete_repositories":false}'
   put orgs_o_actions_permissions_workflow '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
@@ -140,4 +144,16 @@ run_check() { PATH="$D/bin:$PATH" run "$ROOT/scripts/github-settings-check.sh" o
   run_check
   [ "$status" -eq 0 ]
   grep -q '^SKIP org-workflow-token' <<<"$output"
+}
+
+@test "merge settings that match the file are OK" {
+  run_check
+  grep -q '^OK merge-settings' <<<"$output"
+}
+
+@test "a merge setting that differs fails and names the repository and attribute" {
+  put graphql '{"data":{"repository":{"autoMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":false,"squashMergeAllowed":true,"allowUpdateBranch":true,"deleteBranchOnMerge":true,"mergeCommitTitle":"MERGE_MESSAGE","mergeCommitMessage":"PR_TITLE","squashMergeCommitTitle":"PR_TITLE","squashMergeCommitMessage":"PR_BODY"}}}'
+  run_check
+  [ "$status" -eq 1 ]
+  grep -q '^FAIL merge-settings: .*infra.*allow_merge_commit' <<<"$output"
 }

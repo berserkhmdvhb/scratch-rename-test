@@ -212,6 +212,31 @@ check_variables() {
   report variables "${p[@]}"
 }
 
+# merge-settings: github/merge-settings.json against GraphQL. A read-only token's REST view returns null for these,
+# GraphQL returns the real values. The GraphQL enums are the strings the provider uses.
+check_merge_settings() {
+  local p=() r keys q
+  local file="${MERGE_SETTINGS:-$(dirname "$0")/../github/merge-settings.json}"
+  # shellcheck disable=SC2016  # GraphQL variables, not shell
+  q='query($o:String!,$n:String!){repository(owner:$o,name:$n){autoMergeAllowed mergeCommitAllowed rebaseMergeAllowed squashMergeAllowed allowUpdateBranch deleteBranchOnMerge mergeCommitTitle mergeCommitMessage squashMergeCommitTitle squashMergeCommitMessage}}'
+  while read -r r; do
+    if ! get graphql -f query="$q" -f o="$org" -f n="$r"; then
+      p+=("cannot read the merge settings of $r")
+      continue
+    fi
+    while read -r keys; do
+      p+=("$r $keys differs from merge-settings.json")
+    done < <(jq -r --slurpfile want <(jq --arg r "$r" --arg o "$org" 'with_entries(.key |= sub("<org>"; $o)) | .[$r]' "$file") '
+      .data.repository as $g
+      | {allow_auto_merge: $g.autoMergeAllowed, allow_merge_commit: $g.mergeCommitAllowed, allow_rebase_merge: $g.rebaseMergeAllowed,
+         allow_squash_merge: $g.squashMergeAllowed, allow_update_branch: $g.allowUpdateBranch, delete_branch_on_merge: $g.deleteBranchOnMerge,
+         merge_commit_title: $g.mergeCommitTitle, merge_commit_message: $g.mergeCommitMessage,
+         squash_merge_commit_title: $g.squashMergeCommitTitle, squash_merge_commit_message: $g.squashMergeCommitMessage} as $live
+      | $want[0] | to_entries[] | select(.value != $live[.key]) | .key' <<<"$RESP")
+  done < <(jq -r --arg o "$org" 'keys[] | sub("<org>"; $o)' "$file")
+  report merge-settings "${p[@]}"
+}
+
 check_org
 check_actions_policy
 check_code_security
@@ -220,4 +245,5 @@ check_ruleset_contexts
 check_release_bypass
 check_environment_reviewers
 check_variables
+check_merge_settings
 exit "$failed"
