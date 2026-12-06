@@ -1,12 +1,8 @@
-# The organization's repositories as they are live. Environment reviewers resolve the owner at plan time, so no ID
+# The organization's repositories as they are live. Environment reviewers are the owner, a private input, so no ID
 # or login is written here. (`deploy` is private on the Free plan: it can hold no rulesets.)
 
-data "github_organization" "this" {
-  name = var.org
-}
-
 locals {
-  owner_user_id = one([for u in data.github_organization.this.users : tonumber(u.id) if u.role == "ADMIN"])
+  owner_user_id = var.owner_user_id
 
   pages_repo = "${var.org}.github.io"
 

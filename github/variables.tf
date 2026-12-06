@@ -10,6 +10,12 @@ variable "release_app_id" {
   description = "Numeric ID of the release GitHub App; it may bypass the release-tags ruleset. A private input (see README.md)."
 }
 
+variable "owner_user_id" {
+  type        = number
+  sensitive   = true
+  description = "Numeric ID of the organization owner's user; the reviewer of the protected environments. A private input (see README.md)."
+}
+
 variable "state_bucket" {
   type        = string
   description = "State bucket created by bootstrap/."

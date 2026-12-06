@@ -8,7 +8,7 @@ their branch policies and variables) and the repositories' Actions permissions.
 - Applies are local, run by the organization owner with their own login (`export GITHUB_TOKEN="$(gh auth token)"`).
   CI does not apply this root.
 - Secrets are never managed here, and no token, numeric ID, login, e-mail or domain is written in a tracked file.
-- Organization settings, the organization's Actions settings, the 2FA requirement and code security configurations
+- Organization settings (they need a billing e-mail), the 2FA requirement and code security configurations
   are not managed here.
 - State lives in the state bucket under the prefix `github`, encrypted like the other roots.
 
@@ -19,6 +19,7 @@ Set them in an untracked `*.local.tfvars` file (git-ignored) or as `TF_VAR_*`:
 | Input | What |
 |---|---|
 | `release_app_id` | numeric ID of the release GitHub App (bypass actor of the release-tags ruleset) |
+| `owner_user_id` | numeric ID of the owner's user (reviewer of the protected environments) |
 | `state_bucket`, `state_kms_key_id` | the state bucket and its KMS key, as in the other roots |
 
 ## Imports
