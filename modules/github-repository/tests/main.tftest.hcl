@@ -64,3 +64,25 @@ run "bad_visibility_refused" {
 
   expect_failures = [var.repository]
 }
+
+run "pages_only_when_asked" {
+  command = plan
+
+  assert {
+    condition     = length(github_repository_pages.this) == 0
+    error_message = "no Pages resource by default"
+  }
+}
+
+run "pages_resource_with_build_type" {
+  command = plan
+
+  variables {
+    repository = { visibility = "public", pages_build_type = "workflow" }
+  }
+
+  assert {
+    condition     = length(github_repository_pages.this) == 1 && github_repository_pages.this[0].build_type == "workflow"
+    error_message = "one Pages resource, built by a workflow"
+  }
+}

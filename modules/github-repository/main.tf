@@ -51,25 +51,26 @@ resource "github_repository" "this" {
     }
   }
 
-  dynamic "pages" {
-    for_each = local.r.pages_build_type == null ? [] : [local.r.pages_build_type]
-    content {
-      build_type = pages.value
-    }
-  }
-
   lifecycle {
     prevent_destroy = true
-    # The import does not read the pages block, so declaring it always shows a diff. The check script asserts the
-    # live Pages build type instead.
     # A read-only token's REST view returns null for the merge settings, so a read-only plan or drift would always
     # differ. Their values apply when a repository is created; drift is caught by scripts/github-settings-check.sh.
     ignore_changes = [
-      pages,
       allow_auto_merge, allow_merge_commit, allow_rebase_merge, allow_squash_merge, allow_update_branch,
       delete_branch_on_merge, merge_commit_title, merge_commit_message, squash_merge_commit_title,
       squash_merge_commit_message,
     ]
+  }
+}
+
+resource "github_repository_pages" "this" {
+  count = local.r.pages_build_type == null ? 0 : 1
+
+  repository = github_repository.this.name
+  build_type = local.r.pages_build_type
+
+  lifecycle {
+    prevent_destroy = true
   }
 }
 

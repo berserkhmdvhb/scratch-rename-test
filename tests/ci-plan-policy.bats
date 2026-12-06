@@ -72,7 +72,7 @@ plan() {
 }
 
 @test "github-destroy: every guarded type, and ALLOW_DESTROY does not pass it" {
-  for t in github_repository github_repository_ruleset github_repository_environment; do
+  for t in github_repository github_repository_ruleset github_repository_environment github_actions_repository_permissions github_repository_pages; do
     one_change "$t" delete
     : > "$S"
     ALLOW_DESTROY=true run "$SCRIPT" "$BATS_TEST_TMPDIR/t.json" "$S"

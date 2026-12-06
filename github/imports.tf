@@ -25,3 +25,10 @@ import {
   to       = module.repository[each.value.repo].github_repository_environment.this[each.value.env]
   id       = each.key
 }
+
+# Pages is imported by repository name.
+import {
+  for_each = { for k, v in local.repositories : k => v if try(v.pages_build_type, null) != null }
+  to       = module.repository[each.key].github_repository_pages.this[0]
+  id       = each.key
+}
