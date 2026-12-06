@@ -303,9 +303,9 @@ links_resolve() {
   run ! grep -qF 'envs/apps output -raw CI_' "$ROOT/docs/ci-identity-runbook.md"
 }
 
-@test "the secrets nothing reads are listed for deletion, and the computed prod counts are marked" {
+@test "the secrets nothing reads point to their deletion section, and the computed prod counts are marked" {
   for f in "$NEWDIR/ci-applies.md" "$ROOT/docs/ci-identity-runbook.md"; do
-    grep -qF 'delete them after rollout step 2b, once no state address holds' "$f" || { echo "no removal line in $f"; return 1; }
+    grep -qF 'moving-repositories.md#10-after-the-transition-is-removed' "$f" || { echo "no removal line in $f"; return 1; }
   done
   [ "$(grep -cF 'computed from the config, not yet observed in a real plan' "$ROOT/docs/production-runbook.md")" -ge 2 ]
   [ "$(grep -cF 'computed from the config, not yet observed in a real plan' "$NEWDIR/ci-applies.md")" -ge 2 ]

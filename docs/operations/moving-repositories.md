@@ -458,8 +458,8 @@ then its own checks again: its drift check as in step 3, and the deploy login. O
 Any add, destroy or replace is a stop.
 
 The transition is removed only when every repository whose identity lives here has moved and been swapped. Removing it
-destroys the subject members and updates the conditions in place to the owner ID alone; its apply prints the old
-subjects, which is why the workflows keep masking the secrets that held the old values until the owner deletes them.
+destroys the subject members and updates the conditions in place to the owner ID alone. For this repository that was
+applied on 2026-12-06 (section 10).
 
 ## 9. Notes
 
@@ -468,6 +468,20 @@ subjects, which is why the workflows keep masking the secrets that held the old 
   assumes GitHub's default or immutable format, `repo:<...>:<context>`. A template changes that format: depending on its
   keys it could refuse every plan, and one with `repo` and `ref` keys gives `repo:o/r:ref:refs/heads/main`, which could
   admit an environment-bound job on main. The check is in steps 5 and 7.
-- `TF_GITHUB_REPOSITORY` is not read by any workflow, and `TF_SUB_CLAIM_PREFIX` is read only while the transition is
-  restored. After the transition is removed, the owner deletes both secrets and `TF_GITHUB_TRANSFER_OWNER_ID`; nothing
-  here deletes a secret.
+
+## 10. After the transition is removed
+
+The transition was removed and applied on 2026-12-06 (`envs/apps` through CI, `bootstrap/` by hand, then a drift run
+without drift). No state or output holds the old subjects any more, so the workflows no longer mask them and nothing
+reads these five secrets. The owner deletes them:
+
+```bash
+env -u GH_REPO gh secret delete TF_GITHUB_TRANSFER_OWNER_ID -R "${LODESTAR_REPO}"
+env -u GH_REPO gh secret delete TF_GITHUB_REPOSITORY -R "${LODESTAR_REPO}"
+env -u GH_REPO gh secret delete TF_SUB_CLAIM_PREFIX -R "${LODESTAR_REPO}"
+env -u GH_REPO gh secret delete TF_CI_GITHUB_REPOSITORY -R "${LODESTAR_REPO}"
+env -u GH_REPO gh secret delete TF_CI_SUB_CLAIM_PREFIX -R "${LODESTAR_REPO}"
+```
+
+Expect: `gh secret list -R "${LODESTAR_REPO}"` no longer shows them. A later restore of the transition (see the top of
+this page) sets the ones it needs again.

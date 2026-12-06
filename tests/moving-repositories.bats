@@ -59,14 +59,9 @@ resources() { grep -cE "^resource \"$2\" \"$3\" \{" "$1"; }
   grep -c "assertion.repository_owner_id=='" "$ROOT/modules/gcp-github-wif/main.tf" "$ROOT/modules/gcp-ci-planner/main.tf" "$ROOT/modules/gcp-ci-applier/main.tf" | grep -vq ':0$'
 }
 
-@test "the workflows pass none of the removed variables; their secrets only mask output" {
+@test "the workflows pass none of the removed variables and reference none of the five transition secrets" {
   run ! grep -nE 'TF_VAR_(github_transfer_owner_id|sub_claim_prefix|github_repository)' "$ROOT"/.github/workflows/*.yml
-  out="$(grep -hE 'secrets\.(TF_GITHUB_TRANSFER_OWNER_ID|TF_SUB_CLAIM_PREFIX|TF_GITHUB_REPOSITORY)' "$ROOT"/.github/workflows/*.yml | grep -vE '^ +REDACT_[A-Z_]+: ' || true)"
-  [ -z "$out" ] || { echo "unexpected: $out"; return 1; }
-  for w in plan drift apply; do
-    grep -qE '^ +REDACT_TRANSFER_OWNER_ID: \$\{\{ secrets\.TF_GITHUB_TRANSFER_OWNER_ID \}\}$' "$ROOT/.github/workflows/$w.yml"
-    grep -qE '^ +REDACT_SUB_CLAIM_PREFIX: \$\{\{ secrets\.TF_SUB_CLAIM_PREFIX \}\}$' "$ROOT/.github/workflows/$w.yml"
-  done
+  run ! grep -nE 'TF_GITHUB_TRANSFER_OWNER_ID|TF_GITHUB_REPOSITORY|TF_SUB_CLAIM_PREFIX|TF_CI_GITHUB_REPOSITORY|TF_CI_SUB_CLAIM_PREFIX' "$ROOT"/.github/workflows/*.yml
 }
 
 @test "the repository-name input is gone from the modules, envs/apps and the workflows" {
