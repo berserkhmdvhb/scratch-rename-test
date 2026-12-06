@@ -1,7 +1,8 @@
 name: Drift
 
-# Weekly `tofu plan -detailed-exitcode` of envs/apps and envs/prod on main (two separate jobs, each with its own
-# identity and its own issue), with the same read-only keyless identity
+# Weekly `tofu plan -detailed-exitcode` of envs/apps, envs/prod and github on main (separate jobs, each with its own
+# issue; drift-github also runs scripts/github-settings-check.sh and fails on a FAIL line; its App is read-only and its ID
+# and key come from Secret Manager, as in plan.yml), with the same read-only keyless identity
 # and the same no-log rules as plan.yml (scripts/ci-plan.sh). No changes: the open drift issue, if any,
 # is closed. Changes: one issue "Drift detected in envs/<root>" per root is opened or updated, with the summary only
 # (resource addresses and actions, never values). A plan error fails the job.
@@ -249,3 +250,176 @@ jobs:
       - name: Remove the summary files
         if: always()
         run: rm -f "${RUNNER_TEMP}/summary.md" "${RUNNER_TEMP}/issue.md"
+
+  drift-github:
+    name: Drift github
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - name: Check that the CI identity is configured
+        id: cfg
+        env:
+          GCP_CI_WIF_PROVIDER: ${{ secrets.GCP_CI_WIF_PROVIDER }}
+          GCP_CI_SA: ${{ secrets.GCP_CI_SA }}
+          TF_PROJECT_ID: ${{ secrets.TF_PROJECT_ID }}
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+          TF_STATE_KMS_KEY_ID: ${{ secrets.TF_STATE_KMS_KEY_ID }}
+        run: |
+          missing=0
+          for name in GCP_CI_WIF_PROVIDER GCP_CI_SA TF_PROJECT_ID TF_STATE_BUCKET TF_STATE_KMS_KEY_ID; do
+            if [[ -z "${!name}" ]]; then missing=1; fi
+          done
+          if [[ "${missing}" -eq 1 ]]; then
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            echo "CI identity not configured yet; see docs/ci-identity-runbook.md" >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Install OpenTofu (the pinned release only)
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          scripts/tools.sh install tofu
+          echo "${GITHUB_WORKSPACE}/.tools/bin" >> "${GITHUB_PATH}"
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          workload_identity_provider: ${{ secrets.GCP_CI_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_CI_SA }}
+
+      # The read-only App's ID and key come from Secret Manager (never from GitHub secrets). Every value and every line of
+      # the key is masked before anything else runs.
+      - name: Read the App credentials from Secret Manager
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          TF_PROJECT_ID: ${{ secrets.TF_PROJECT_ID }}
+        run: |
+          umask 077
+          key="${RUNNER_TEMP}/github-app.pem"
+          app_id="$(gcloud secrets versions access latest --secret=lodestar-github-app-id --project="${TF_PROJECT_ID}")"
+          echo "::add-mask::${app_id}"
+          gcloud secrets versions access latest --secret=lodestar-github-key --project="${TF_PROJECT_ID}" > "${key}"
+          while IFS= read -r line; do
+            if [[ -n "${line}" ]]; then echo "::add-mask::${line}"; fi
+          done < "${key}"
+          {
+            echo "GH_APP_ID=${app_id}"
+            echo "GH_APP_KEY<<END_OF_GH_APP_KEY"
+            cat "${key}"
+            echo
+            echo "END_OF_GH_APP_KEY"
+          } >> "${GITHUB_ENV}"
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app] the token must reach every repository of the organization, read-only
+        id: app
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          app-id: ${{ env.GH_APP_ID }}
+          private-key: ${{ env.GH_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-actions: read
+          permission-administration: read
+          permission-environments: read
+          permission-members: read
+          permission-organization-administration: read
+          permission-variables: read
+
+      - name: Drop the App credentials from the environment
+        if: always()
+        run: |
+          {
+            echo "GH_APP_ID="
+            echo "GH_APP_KEY="
+          } >> "${GITHUB_ENV}"
+          rm -f "${RUNNER_TEMP}/github-app.pem"
+
+      - name: Mask and export the private inputs
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: scripts/ci-github-inputs.sh
+
+      - name: Generate the import blocks that need IDs
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: scripts/github-import-ids.sh
+
+      - name: Plan (summary only)
+        id: plan
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
+          TF_VAR_state_kms_key_id: ${{ secrets.TF_STATE_KMS_KEY_ID }}
+          CI_PLAN_DIR: github
+          REDACT_WIF_PROVIDER: ${{ secrets.GCP_CI_WIF_PROVIDER }}
+          REDACT_SA: ${{ secrets.GCP_CI_SA }}
+        run: |
+          scripts/ci-plan.sh "${RUNNER_TEMP}/summary.md"
+          {
+            echo "### Drift check of github"
+            echo
+            cat "${RUNNER_TEMP}/summary.md"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Open, update or close the drift issue
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXITCODE: ${{ steps.plan.outputs.exitcode }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Drift detected in github
+        run: |
+          number="$(gh issue list --state open --author 'github-actions[bot]' --limit 100 --json number,title \
+            --jq "[.[] | select(.title == \"${TITLE}\")][0].number // empty")"
+          if [[ "${EXITCODE}" == "0" ]]; then
+            if [[ -n "${number}" ]]; then
+              gh issue close "${number}" --comment "No drift in the latest run: ${RUN_URL}"
+            fi
+          else
+            {
+              echo "The weekly plan of github found changes. The summary lists addresses and actions only, never values."
+              echo
+              cat "${RUNNER_TEMP}/summary.md"
+              echo
+              echo "Run: ${RUN_URL}"
+            } > "${RUNNER_TEMP}/issue.md"
+            if [[ -n "${number}" ]]; then
+              gh issue edit "${number}" --body-file "${RUNNER_TEMP}/issue.md"
+            else
+              gh issue create --title "${TITLE}" --body-file "${RUNNER_TEMP}/issue.md"
+            fi
+          fi
+
+      - name: Check the settings that are not managed as code
+        id: check
+        if: always() && steps.plan.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          code=0
+          scripts/github-settings-check.sh > "${RUNNER_TEMP}/check.txt" || code=$?
+          {
+            echo "### Settings check"
+            echo
+            echo '```text'
+            cat "${RUNNER_TEMP}/check.txt"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit "${code}"
+
+      - name: Remove the summary files
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/summary.md" "${RUNNER_TEMP}/issue.md" "${RUNNER_TEMP}/policy.md" "${RUNNER_TEMP}/check.txt" "${RUNNER_TEMP}/plan.json"

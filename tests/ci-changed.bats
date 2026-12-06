@@ -68,3 +68,21 @@ files() { local r="$1"; shift; printf '%s\n' "$@" | "$SCRIPT" "$r"; }
   run "$SCRIPT" staging < /dev/null
   [ "$status" -ne 0 ]
 }
+
+@test "github changes trigger github and not the env roots" {
+  for p in github/org.tf modules/github-repository/main.tf scripts/github-settings-check.sh scripts/github-import-ids.sh scripts/ci-github-inputs.sh scripts/ci-plan.sh .github/workflows/plan.yml; do
+    : > "$GITHUB_OUTPUT"
+    files github "$p"
+    grep -qx 'run=true' "$GITHUB_OUTPUT"
+  done
+  for r in apps prod; do
+    : > "$GITHUB_OUTPUT"
+    files "$r" github/org.tf scripts/github-settings-check.sh
+    grep -qx 'run=false' "$GITHUB_OUTPUT"
+  done
+}
+
+@test "other modules and env roots do not trigger github" {
+  files github modules/gcp-ci-planner/main.tf envs/apps/main.tf bootstrap/main.tf
+  grep -qx 'run=false' "$GITHUB_OUTPUT"
+}

@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # Decide whether a root's plan job has work: reads changed file paths on stdin, writes run=true|false
-# to $GITHUB_OUTPUT. Usage: git diff --name-only HEAD^1 HEAD | scripts/ci-changed.sh <apps|prod>
-# apps: envs/apps/, modules/. prod: envs/prod/, bootstrap/prod/, modules/. Both: this script, plan.yml, ci-plan.sh,
+# to $GITHUB_OUTPUT. Usage: git diff --name-only HEAD^1 HEAD | scripts/ci-changed.sh <apps|prod|github>
+# apps: envs/apps/, modules/. prod: envs/prod/, bootstrap/prod/, modules/. github: github/, modules/github-repository/,
+# scripts/github-*.sh and scripts/ci-github-inputs.sh (not the other modules). All: this script, plan.yml, ci-plan.sh,
 # lib-redact.sh, ci-plan-policy.sh and ci-plan-encrypted.sh.
 # A manual run (workflow_dispatch) always plans.
 set -Eeuo pipefail
 
-root="${1:?usage: ci-changed.sh <apps|prod>}"
+root="${1:?usage: ci-changed.sh <apps|prod|github>}"
 case "$root" in
   apps) own='^envs/apps/' ;;
   prod) own='^(envs/prod|bootstrap/prod)/' ;;
+  github) own='^(github/|modules/github-repository/|scripts/(github-[a-z-]+|ci-github-inputs)\.sh$)' ;;
   *) echo "unknown root: ${root}" >&2; exit 2 ;;
 esac
 shared='^(modules/|scripts/(ci-plan|ci-changed|lib-redact|ci-plan-policy|ci-plan-encrypted)\.sh$|\.github/workflows/plan\.yml$)'
+if [[ "$root" == github ]]; then shared='^(scripts/(ci-plan|ci-changed|lib-redact|ci-plan-policy|ci-plan-encrypted)\.sh$|\.github/workflows/plan\.yml$)'; fi
 
 run=false
 if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]]; then

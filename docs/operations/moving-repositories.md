@@ -272,10 +272,11 @@ workflow. The external actions this repository uses, by `owner/repo` (and sub-pa
 grep -h 'uses:' .github/workflows/*.yml | sed -E 's/^[[:space:]-]*uses:[[:space:]]*//; s/[[:space:]]*#.*//; s/@.*//' | grep -v '^\./' | sort -u | sed 's/$/@*/'
 ```
 
-Expect: these seven lines (re-run the command when a workflow changes):
+Expect: these eight lines (re-run the command when a workflow changes):
 
 ```text
 actions/checkout@*
+actions/create-github-app-token@*
 actions/download-artifact@*
 actions/upload-artifact@*
 astral-sh/setup-uv@*
